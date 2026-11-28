@@ -100,8 +100,8 @@ SAM 3D colours each frame from the frame itself, so the comparison is conservati
 
 ## Videos
 
-`video.render(preds, sequence, usable, path)` writes an mp4 (H.264 with ffmpeg, in the `sam4d` environment) and
-`video.show(path)` plays it inside a notebook. One row of three panels per frame:
+`video.render(preds, sequence, usable, path)` writes an mp4 (H.264 with ffmpeg, in the `sam4d` environment). The
+notebooks save the videos without embedding them, to keep the notebooks small. One row of three panels per frame:
 1. the real frame, around the car;
 2. the reconstruction drawn into the scene without the car, from the real camera;
 3. the scene from the side, with a virtual camera that follows the car (90 deg from the real one, from above):

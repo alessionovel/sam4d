@@ -67,7 +67,7 @@ The release workflow and how to update the submodule are described in [docs/RELE
 
 ### 4. `benchmark/`: scoring against ground truth
 - Reads the results of any method in that format and the sequence's ground truth, and computes the metrics: position, orientation, size, 2D masks, consistency over time, realism. Rules and definitions: [benchmark/README.md](benchmark/README.md).
-- `baseline.ipynb` scores the raw output of `sam3d.ipynb` (both camera modes, both simulated sequences) and writes the tables to `eval_output/benchmark_results/baseline_*.csv`: the reference every improvement is compared to. It also shows a video of every run (`benchmark/video.py`, saved in `eval_output/videos/`) to check the results by eye.
+- `baseline.ipynb` scores the raw output of `sam3d.ipynb` (both camera modes, both simulated sequences) and writes the tables to `eval_output/benchmark_results/baseline_*.csv`: the reference every improvement is compared to. It also saves a video of every run in `eval_output/videos/` (`benchmark/video.py`), to check the results by eye.
 
 ## Quick start
 

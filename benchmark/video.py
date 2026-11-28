@@ -161,9 +161,3 @@ def render(preds, sequence, usable, path, title="", fps=4, panel_w=480, df=None)
         _label(view, "side view   green: true   orange: predicted")
         out.append(np.hstack([panel1, panel2, view]))
     return write_mp4(out, path, fps)
-
-
-def show(path, width=960):
-    """The video inside the notebook (embedded, so it plays in VS Code and Jupyter)."""
-    from IPython.display import Video
-    return Video(str(path), embed=True, width=width, html_attributes="controls loop")
