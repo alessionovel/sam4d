@@ -1,6 +1,6 @@
 # Setup
 
-The notebooks need **two separate conda environments**. Their dependencies conflict:
+The notebooks that run the models need **two separate conda environments**. Their dependencies conflict:
 
 | | `.venv-sam3` (sam3.ipynb) | `.venv-sam3d` (sam3d.ipynb) |
 |---|---|---|
@@ -109,9 +109,29 @@ Check (inside the activated env, from `sam-3d-objects/`):
 python -c "import sys; sys.path[:0]=['notebook','.']; from inference import Inference; print('ok')"
 ```
 
-## 3. VS Code
+## 3. `sam4d` (benchmark, baseline.ipynb)
 
-On a remote machine, the **Python** (`ms-python.python`) and **Jupyter** (`ms-toolsai.jupyter`) extensions must be installed *on the remote side*, or no kernels are listed. Then use Select Kernel → Jupyter Kernel → `Python (.venv-sam3)` or `Python (.venv-sam3d)`.
+The benchmark and the notebooks that only score or post-process results need no GPU and no PyTorch: a small
+environment that runs on a laptop, macOS (Apple Silicon) included. It is a named environment (`sam4d`), from
+`environment.yml` in the repository root.
+
+```bash
+conda env create -f environment.yml
+conda activate sam4d
+python -m ipykernel install --user --name sam4d --display-name "Python (sam4d)"
+```
+
+Check (from the repository root):
+```bash
+python -c "from benchmark import data, metrics; print('ok')"
+```
+
+They also need the simulated sequences in `sequences/` and the `sam3d.ipynb` results in `eval_output/`
+(see [EVALUATION.md](EVALUATION.md)).
+
+## 4. VS Code
+
+On a remote machine, the **Python** (`ms-python.python`) and **Jupyter** (`ms-toolsai.jupyter`) extensions must be installed *on the remote side*, or no kernels are listed. Then use Select Kernel → Jupyter Kernel → `Python (.venv-sam3)`, `Python (.venv-sam3d)` or `Python (sam4d)`.
 
 ## Where large files live
 

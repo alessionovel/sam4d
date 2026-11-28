@@ -1,0 +1,24 @@
+# Laptop environment "sam4d": the benchmark and the notebooks that score or post-process results
+# (baseline.ipynb, ...). No GPU, no PyTorch: runs on macOS (Apple Silicon), Linux, Windows.
+# sam3.ipynb and sam3d.ipynb need their own GPU environments instead (docs/SETUP.md).
+#   conda env create -f environment.yml
+#   conda activate sam4d
+#   python -m ipykernel install --user --name sam4d --display-name "Python (sam4d)"
+# Python packages come from pip on purpose: on macOS, conda-forge opencv/numpy next to pip packages that bring their
+# own libomp crash with "OMP: Error #15 ... libomp.dylib already initialized".
+name: sam4d
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - ffmpeg
+  - pip:
+      - numpy
+      - scipy
+      - pandas
+      - pillow
+      - matplotlib
+      - opencv-python-headless
+      - ipykernel
+      - jupyterlab
