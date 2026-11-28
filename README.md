@@ -1,35 +1,36 @@
 # sam4d
 
-Text-prompted vehicle tracking in video with **SAM 3**, followed by single-image 3D reconstruction of each vehicle with **SAM 3D Objects**.
+Text-prompted vehicle tracking in video with **SAM 3**, followed by 3D reconstruction of each tracked vehicle in every frame with **SAM 3D Objects**.
 
 ```
-input_video.mp4 ──> sam3.ipynb ──> sam3_output/ ──> sam3d.ipynb ──> sam3d_output/
-                    (track "car")   frames, masks,   (3D per car)    .ply splats, .glb meshes,
-                                    tracks.csv                       combined scene
+video ──> sam3.ipynb ──────────> sam3d.ipynb ──────────────────> smooth_template.ipynb ──> benchmark/
+          (track "car")          (3D per tracked car,             (one consistent model     (scores any result on
+          masks + track IDs       per frame)                       per car, smooth motion)   simulated sequences)
 ```
 
-`evaluate.ipynb` runs the same two models on a sequence with known ground truth (for example from a simulator) and measures the errors in position, orientation and size: see [docs/EVALUATION.md](docs/EVALUATION.md).
+On simulated sequences with known ground truth, the benchmark (`benchmark/`) measures position, orientation, size, consistency over time and appearance: see [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Repository layout
 
 ```
 .
 ├── sam3.ipynb             # Step 1: segment and track every object matching a text prompt
-├── sam3d.ipynb            # Step 2: reconstruct selected objects in 3D from one frame
-├── evaluate.ipynb         # Evaluation: SAM 3 + SAM 3D per frame vs ground truth
-├── tools/
-│   └── render_reconstruction.py  # Video of the SAM 3D reconstruction alone (real object removed)
+├── sam3d.ipynb            # Step 2: SAM 3D on every frame, for every SAM 3 track (never reads the ground truth)
+├── benchmark/             # Data, metrics and rules to score any method against the ground truth
+├── environment.yml        # Laptop environment "sam4d" for the benchmark and the analysis notebooks (no GPU)
+├── baseline.ipynb         # Scores the raw SAM 3 + SAM 3D results with the benchmark (the reference numbers)
+├── smooth_template.ipynb  # Step 3: one consistent model per car, tracked on the ground, scored step by step
 ├── sam-3d-objects/        # git submodule: Meta's SAM 3D Objects code, pinned (see below)
 ├── docs/
-│   ├── SETUP.md           # Environment setup for both notebooks
+│   ├── SETUP.md           # Environment setup (sam3, sam3d, benchmark)
 │   ├── RELEASING.md       # How submodule updates and data releases are managed
-│   ├── EVALUATION.md      # Ground-truth sequence format, metrics, how to run the evaluation
+│   ├── EVALUATION.md      # Ground-truth sequence format, how to produce results to score
 │   └── TROUBLESHOOTING.md # Known problems, causes and fixes
 ├── .gitmodules
 └── .gitignore             # Excludes outputs, videos, environments and downloaded release files
 ```
 
-Not tracked (downloaded or generated locally): `input_video.mp4`, `sam3_output/`, `sam3d_output/`, `sequences/`, `eval_output/`, `release/` (downloaded release assets), `sam-3d-objects/checkpoints/hf`.
+Not tracked (downloaded or generated locally): `input_video.mp4`, `sam3_output/`, `sequences/`, `eval_output/`, `release/` (downloaded release assets), `sam-3d-objects/checkpoints/hf`.
 
 ## What is versioned where
 
@@ -54,18 +55,19 @@ The release workflow and how to update the submodule are described in [docs/RELE
   - `run_info.json`: mapping back to the original video
 
 ### 2. `sam3d.ipynb`: 3D reconstruction (Meta SAM 3D Objects)
-- Picks **one frame**: `FRAME`, or by default the frame with the most objects.
-- Filters that frame's objects (minimum mask area, optionally skipping objects that touch the border) and keeps the `MAX_OBJECTS` largest.
-- Reconstructs each object **from that single image and mask**. Hidden sides are inferred by the model.
-- Writes, for each object, `car_XXX.ply` (Gaussian splat), `car_XXX.glb` (mesh), `car_XXX_info.json` (pose) and the mask used. It can also write a combined `scene_frame_XXXXX.ply`.
-- Frees the model after the reconstruction loop. Re-run Cell 4 before reconstructing again.
+- Input: the same frames given to `sam3.ipynb` (`VIDEO_PATH`: a video file or a folder of numbered frames, at their original resolution), the `sam3.ipynb` output and, for `CAMERA_MODE = "known"`, the camera calibration (`CAMERA_FILE`).
+- Reconstructs every SAM 3 track (`TRACKS`) in every frame (`FRAMES`) whose SAM 3 mask is usable (large enough, not touching the border), each frame on its own from one image and one mask; hidden sides are inferred by the model. It never reads the ground truth.
+- `CAMERA_MODE`: `"estimate"` (SAM 3D as released) or `"known"` (calibrated camera + ground plane, simulated sequences).
+- Writes `eval_output/<name>_sam3d_<camera mode>/track_TTT/frame_NNNNNN.npz` (name: the sequence folder or the video) (pose, points, colours, mask), optionally the Gaussian splat (`SAVE_PLY`) and the mesh (`SAVE_MESH`), and `run_info.json` (frames used and skipped). Interrupted runs resume.
 
-Files are named by object ID, so reconstructing another frame overwrites objects that appear in both.
+### 3. `smooth_template.ipynb`: one consistent car (needs `CAMERA_MODE = "known"`)
+- Starts from the `sam3d.ipynb` results and fixes one problem per step, each scored with the benchmark: (1) front/back label swaps, (2) one model for the whole video (vote average of all frames vs the medoid frame), (3) tracking that model on the ground plane by fitting the SAM 3 masks (position and heading per frame, one scale per video), (4) smoothing the trajectory, (5) colours from the video frames. It also lists what was tried and left out.
+- Uses only the frames, the SAM 3 masks, the SAM 3D results and the calibration (never the ground truth, never the frame rate). Every SAM 3 track gets its own model.
+- Writes `eval_output/<name>_template_known/` in the same format as `sam3d.ipynb`, and its table to `eval_output/benchmark_results/smooth_template_tables.csv`, with a video of every step in `eval_output/videos/`. CPU only, ~10 min on a laptop with the videos (environment `sam4d`).
 
-### 3. `evaluate.ipynb`: evaluation against ground truth
-- Input: a sequence folder with frames, camera intrinsics and the object's true pose per frame ([format](docs/EVALUATION.md#sequence-format)), plus the `sam3.ipynb` output for it (or the true masks).
-- Reconstructs the object in **every sampled frame** (default 3 per second), saving each frame as soon as it is done, so interrupted runs resume.
-- Writes per-frame metrics (`metrics.csv`), a summary, error plots, a top view of the trajectory and an overlay video of the reconstruction on the real frames.
+### 4. `benchmark/`: scoring against ground truth
+- Reads the results of any method in that format and the sequence's ground truth, and computes the metrics: position, orientation, size, 2D masks, consistency over time, realism. Rules and definitions: [benchmark/README.md](benchmark/README.md).
+- `baseline.ipynb` scores the raw output of `sam3d.ipynb` (both camera modes, both simulated sequences) and writes the tables to `eval_output/benchmark_results/baseline_*.csv`: the reference every improvement is compared to. It also shows a video of every run (`benchmark/video.py`, saved in `eval_output/videos/`) to check the results by eye.
 
 ## Quick start
 
@@ -75,11 +77,11 @@ Files are named by object ID, so reconstructing another frame overwrites objects
    # or with HTTPS:  git clone --recurse-submodules https://github.com/alessionovel/sam4d.git
    # already cloned without it:  git submodule update --init
    ```
-2. Set up the two environments and the model access: see [docs/SETUP.md](docs/SETUP.md). They have to be separate environments because their dependencies conflict.
+2. Set up the environments and the model access: see [docs/SETUP.md](docs/SETUP.md). `sam3.ipynb` and `sam3d.ipynb` need two separate GPU environments (their dependencies conflict); the benchmark and the analysis notebooks run in a small laptop environment (`sam4d`).
 3. Get the input video, either from the [example data](#example-data) or your own, and put it next to the notebooks as `input_video.mp4`.
 4. Run `sam3.ipynb` with the `.venv-sam3` kernel, top to bottom.
-5. Run `sam3d.ipynb` with the `.venv-sam3d` kernel, top to bottom (Linux with an NVIDIA GPU only, see [Hardware](#hardware)).
-6. To evaluate against ground truth, run `evaluate.ipynb`: see [docs/EVALUATION.md](docs/EVALUATION.md).
+5. Run `sam3d.ipynb` with the `.venv-sam3d` kernel, top to bottom (Linux with an NVIDIA GPU only, see [Hardware](#hardware)). For the example video: `VIDEO_PATH = "input_video.mp4"`, `SAM3_OUTPUT_DIR = "./sam3_output"`, `CAMERA_MODE = "estimate"` and a few frames, e.g. `FRAME_NUMBERS = [192]` (35 cars x 300 frames would take hours).
+6. To measure against ground truth: `sam3.ipynb` and `sam3d.ipynb` on a simulated sequence, then `baseline.ipynb` and `smooth_template.ipynb` with the `sam4d` kernel (`environment.yml`; laptop, no GPU), see [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Example data
 
@@ -87,13 +89,16 @@ The [latest release](https://github.com/alessionovel/sam4d/releases/latest) alwa
 
 | Asset | Contents |
 |---|---|
-| `input_video.mp4` | 1280x720 traffic video (25 fps) |
-| `sam3_output.zip` | `sam3.ipynb` output for it: prompt `car`, `high` preset, 300 frames at 12.5 fps, 35 tracked cars |
-| `sam3d_output.zip` | `sam3d.ipynb` output: the 5 largest cars of frame 192 (`.ply` + `.glb`) and the combined scene |
-| `lap_01_slalom_*`, `lap_03_turntable_*`, `lap_02_circle_*` | ground-truth evaluation on three simulated Vadena sequences (slalom, turntable, circle): the sequences, SAM 3 outputs, `evaluate.ipynb` runs and preview videos (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
+| `input_video.mp4` | 1920x1080 traffic video (25 fps, 3084 frames) |
+| `sam3_output.zip` | `sam3.ipynb` output for it: prompt `car`, `high` preset (processed at 1280x720), 300 frames at 12.5 fps, 35 tracked cars |
+| `<sequence>_sequence.zip` | the three simulated Vadena sequences with ground truth: `lap_01_slalom`, `lap_03_turntable`, `lap_02_circle` (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
+| `<sequence>_sam3_output.zip` | `sam3.ipynb` output on `lap_01_slalom` and `lap_03_turntable` |
+| `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on them, `estimate` and `known` camera |
+| `<sequence>_template.zip` | `smooth_template.ipynb` result on them |
+| `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `smooth_template.ipynb` |
 | `SHA256SUMS` | checksums |
 
-Large sequences are split into `_part1.zip` and `_part2.zip`: unzip both, they extract into the same `sequences/<name>/` folder. Preview videos are published both as `.mp4` and as `.gif`.
+Large sequences are split into `_part1.zip` and `_part2.zip`: unzip both, they extract into the same `sequences/<name>/` folder.
 
 Download them into `release/` (ignored by git) and unpack them in the repository root:
 
@@ -106,7 +111,9 @@ cp input_video.mp4 ..
 cd ..
 ```
 
-The zips already contain their top-level folder (`sam3_output/`, `sequences/<name>/`, `eval_output/...`), so they land in the right place. Keep or delete `release/` afterwards.
+The zips already contain their top-level folder (`sam3_output/`, `sequences/<name>/`, `eval_output/...`), so they land in the right place. Keep or delete `release/` afterwards. `baseline.ipynb` and `smooth_template.ipynb` can then be run directly.
+
+Releases up to v0.2.x were made before the current layout: their SAM 3D runs are in `eval_output/<sequence>_sam3*` and `eval_output/<sequence>_gt_*` folders of the former `evaluate.ipynb` (the `_gt_` ones used the true masks as input), they also contain the output of the former single-frame `sam3d.ipynb` (`sam3d_output.zip`) and preview videos, and `lap_01_slalom`'s `camera.json` has no `ground_z`. From v0.3.0 those assets are replaced by the ones above. `lap_02_circle` has not been run with the current notebooks yet (it needs `sam3.ipynb` and `sam3d.ipynb` on a GPU): the results below are on `lap_01_slalom` and `lap_03_turntable` only.
 
 With `sam3_output/` in place, `sam3d.ipynb` can be run directly, without running SAM 3 first. Splats (`.ply`) can be viewed in a Gaussian-splat viewer such as [SuperSplat](https://superspl.at/editor); meshes (`.glb`) open in Blender or any glTF viewer.
 
@@ -117,17 +124,80 @@ Measured on an RTX 4090 (24 GB), Linux:
 | Step | Setting | VRAM peak | Speed |
 |---|---|---|---|
 | SAM 3 | `high` preset: 300 frames, 1280x720, native 1008 px | ~8–9 GB | ~2–3 frames/s |
-| SAM 3D | 5 objects, 1280x720 frame | ~19 GB (13.7 GB just for the model), does not grow per object | ~1 min load, 7–14 s per object |
+| SAM 3D | 5 objects of one frame (former single-frame notebook) | ~19 GB (13.7 GB just for the model), does not grow per object | ~1 min load, 7–14 s per object |
 
 SAM 3D officially requires 32 GB of VRAM, but it runs on 24 GB as long as about 20 GB is free. SAM 3D Objects runs on Linux with an NVIDIA GPU only. SAM 3 also runs on Apple Silicon (MPS) or CPU, more slowly.
 
 ## Known limitations
 
-- SAM 3D is a single-image model: each object is reconstructed from one view, and there is no fusion across frames.
+- SAM 3D is a single-image model: `sam3d.ipynb` reconstructs each object in each frame from that view alone, with no fusion across frames (that is what methods built on top of it address).
 - Small, distant or occluded objects give poor reconstructions. The `low` SAM 3 preset (640 px) hurts quality noticeably.
 - SAM 3 memory still grows slowly with video length (~20 MB per frame), so clips much longer than 300 frames may need a lower preset.
 
 See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for problems found during setup and their fixes.
+
+## History and results so far
+
+What changed, and what was learnt with code that no longer exists (it is in the git history and in the releases up to
+v0.2.x).
+
+**Changes (November 2026)**
+- `evaluate.ipynb` (SAM 3D per frame + metrics) was split: reconstruction in `sam3d.ipynb`, scoring in `benchmark/`.
+  the former `baseline.ipynb` (tables of the runs) was rewritten on top of the benchmark; the former single-frame `sam3d.ipynb` (5 cars of one frame of
+  the example video, `.ply`/`.glb` and a combined scene) was replaced by the current `sam3d.ipynb` with `FRAME_NUMBERS`,
+  `SAVE_PLY`, `SAVE_MESH`. `tools/render_reconstruction.py` (video of a reconstruction with the real car removed) was
+  removed: it read the former output format.
+- **Pipelines no longer see the ground truth.** Before, `evaluate.ipynb` chose the frames to reconstruct and the SAM 3
+  detection with the ground truth, could take the ground height from the car's true pose and the frame rate from
+  `gt.csv`, and could give SAM 3D the true masks (`MASK_SOURCE = "gt"`). Now frames are chosen from the SAM 3 masks,
+  masks by SAM 3 track ID, the ground height only from the calibration, and true masks are never an input.
+- Not rebuilt yet: the top view of the trajectory and the overlay video of the former `evaluate.ipynb`
+  (`baseline.ipynb` and `smooth_template.ipynb` plot the errors over the frames).
+- `smooth_template.ipynb` was added: the experiments done outside the repository (one template per car, tracked on the
+  ground), rewritten step by step on top of the benchmark. One part of those experiments was dropped while porting:
+  estimating the tyres' contact height from the masks, which turned out to be noise (see the notebook).
+
+**Results of SAM 3 + SAM 3D per frame** (SAM 3 masks, 3 frames/s; `lap_01_slalom` 20 frames, `lap_03_turntable`
+69-76; medians)
+
+| | slalom `estimate` | slalom `known` | turntable `estimate` | turntable `known` |
+|---|---|---|---|---|
+| centre error | 10.4 m | 0.24 m | 9.2 m | 1.17 m |
+| rotation error | 12.3° | 12.2° | 3.6° | 3.6° |
+| frames with front/back swapped | 2 | 2 | 5-7 | 5-7 |
+| height error (as predicted / at the true distance) | -90% / -15% | -17% / -17% | -88% / +32% | +1% / -9% |
+| reprojection IoU | 0.60 | 0.65 | 0.36 | 0.75 |
+
+- **`estimate`**: the car is on the right viewing ray (lateral error 1-2 cm) but 8-11x too close and too small. On the
+  turntable SAM 3D also assumes a focal length 0.64x the true one (narrow 29° lens).
+- **`known`** (SAM 3D given a metric point map from the calibration and the ground plane, added to `evaluate.ipynb`
+  in November 2026 and kept in `sam3d.ipynb`) fixes the scale. On the turntable the car is still ~1.2 m too far and
+  ~10% too large: its height looks right only because the two errors cancel (-9% at the true distance). Open question:
+  the ground-plane scaling with a low (2 m) camera. Rotation does not change.
+- **Front/back swaps are label swaps**: in those frames the reconstruction drawn in the image is right, SAM 3D only
+  labels the front as the back and compensates in the pose.
+- **SAM 3 is not the bottleneck**: its masks have IoU 0.91-0.97 with the true ones, and runs that gave SAM 3D the true
+  masks had similar errors (slalom `known`: centre 0.19 m with true masks vs 0.24 m with SAM 3's).
+- **Over time** (`known`): the size changes from frame to frame (CV 5-7%), the centre jumps up to 0.4-0.6 m between consecutive
+  frames and the orientation flips 2-4 times. Each frame is reconstructed on its own: this is what methods built on top
+  of SAM 3 + SAM 3D should fix.
+
+**Results of `smooth_template.ipynb`** (same frames, `known` camera; SAM 3D per frame -> steps 1-5)
+
+| | slalom | turntable |
+|---|---|---|
+| centre error | 0.24 -> 0.15 m | 1.18 -> 0.05 m |
+| rotation error | 12.2° -> 4.4° | 3.6° -> 0.8° |
+| frames with front/back swapped | 2 -> 0 | 5 -> 0 |
+| size change between frames (CV) | 7.2% -> 0 | 5.0% -> 0 |
+| jump between consecutive frames (median / max) | 0.14 / 0.41 -> 0.04 / 0.08 m | 0.11 / 0.64 -> 0.01 / 0.04 m |
+| reprojection IoU | 0.65 -> 0.77 | 0.75 -> 0.88 |
+| realism (held-out frames) | 15.9 -> 20.1 dB | 13.8 -> 17.4 dB |
+| height error at the true distance | -17% -> -25% | -9% -> -15% |
+
+The car becomes consistent and more accurate; what gets worse is its size (6-10% too short and narrow, 15-25% too low
+at the true distance): the averaged model loses the thin parts at the top. Open problems: the size, and the unknown
+camera (`estimate`), where the ground plane must first be estimated.
 
 ## Models and licenses
 

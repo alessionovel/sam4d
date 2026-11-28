@@ -46,7 +46,7 @@ Update the table above in the same commit.
 
 ## Data releases
 
-**The latest release always contains all the data**: every input and every output published so far, not only what is new. `gh release download -R alessionovel/sam4d --pattern '*'` (no tag) therefore always gets everything. A new release copies the assets of the previous one and adds or replaces what changed; older releases stay as history. Each release is tagged on the commit whose notebooks (and submodule pin) produced its newest outputs, so data and code stay linked.
+**The latest release always contains all the current data**: every input and every output of the current code, not only what is new. `gh release download -R alessionovel/sam4d --pattern '*'` (no tag) therefore always gets everything. A new release copies the assets of the previous one and adds or replaces what changed; assets that the current code no longer produces or reads (an old format) are dropped, and stay in the older releases as history. Each release is tagged on the commit whose notebooks (and submodule pin) produced its newest outputs, so data and code stay linked.
 
 ### Naming
 
@@ -57,11 +57,14 @@ Update the table above in the same commit.
 |---|---|
 | `input_video.mp4` | the example input video |
 | `sam3_output.zip` | example `sam3_output/` folder (extracts to `sam3_output/`) |
-| `sam3d_output.zip` | example `sam3d_output/` folder (extracts to `sam3d_output/`) |
+| `sam3d_output.zip` | releases up to v0.2.x only: output of the former single-frame `sam3d.ipynb` |
 | `<sequence>_sequence.zip` | an evaluation sequence (extracts to `sequences/<name>/`) |
 | `<sequence>_sam3_output.zip` | `sam3.ipynb` output on it (extracts to `eval_output/sam3_<sequence>/`) |
-| `<sequence>_eval_output.zip` | `evaluate.ipynb` runs on it (extract to `eval_output/<sequence>_*/`) |
-| `<sequence>_*.mp4` | preview videos of those runs |
+| `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on it (extracts to `eval_output/<sequence>_sam3d_<camera mode>/`) |
+| `<sequence>_template.zip` | `smooth_template.ipynb` result on it (extracts to `eval_output/<sequence>_template_known/`) |
+| `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `smooth_template.ipynb` (extracts to `eval_output/benchmark_results/` and `eval_output/videos/`) |
+| `<sequence>_eval_output.zip` | releases up to v0.2.x: runs of the former `evaluate.ipynb` (extract to `eval_output/<sequence>_*/`) |
+| `<sequence>_*.mp4`, `.gif` | releases up to v0.2.x: preview videos of those runs (from v0.3.0 the videos are in `benchmark_results.zip`) |
 | `SHA256SUMS` | `sha256sum` of every other asset |
 
 Each asset must be under GitHub's 2 GB per-file limit.
@@ -70,14 +73,15 @@ Each asset must be under GitHub's 2 GB per-file limit.
 
 The release notes record what is needed to reproduce the run:
 - **sam3.ipynb:** prompts, preset, number of frames, fps, resolution, number of tracked objects;
-- **sam3d.ipynb:** frame used, `MAX_OBJECTS` and filters, seed, reconstructed object IDs;
+- **sam3d.ipynb:** sequence or video, `CAMERA_MODE`, `TRACKS`, `FRAMES`, `MIN_MASK_AREA`, `SKIP_BORDER`, seed (all in `run_info.json`);
+- **smooth_template.ipynb:** the `sam3d.ipynb` runs it started from, `SMOOTH_PERIOD` (also in `run_info.json`);
 - **hardware:** GPU and measured VRAM peaks.
 
 See [v0.2.0](https://github.com/alessionovel/sam4d/releases/tag/v0.2.0) for an example.
 
 ### Creating a release
 
-Run both notebooks to completion first; outputs from a crashed run are inconsistent. Then, from the repository root:
+Run the notebooks that produced the outputs to completion first; outputs from a crashed run are inconsistent. Then, from the repository root:
 
 ```bash
 # 1. make sure the notebooks and the submodule pin that produced the outputs are committed and pushed
@@ -88,7 +92,7 @@ mkdir -p dist
 (cd dist && gh release download -R alessionovel/sam4d --pattern '*' && sha256sum -c SHA256SUMS && rm SHA256SUMS)
 
 # 3. add or replace the new assets (zips keep the top-level folder, see the naming table), e.g.
-zip -q -r dist/<sequence>_eval_output.zip eval_output/<sequence>_*
+zip -q -r dist/<sequence>_sam3d.zip eval_output/<sequence>_sam3d_*
 (cd dist && sha256sum * > SHA256SUMS)
 
 # 4. tag and publish as the latest release
@@ -109,4 +113,4 @@ Delete `dist/` afterwards. The release notes keep one section per experiment, so
 The repository is public, and so are its releases. Check that:
 - the video's license allows redistribution, with attribution in the release notes if it requires it;
 - you're OK publishing what's visible in it: faces and license plates also appear in the frames, masks and textures of both output zips;
-- `sam3_output/run_info.json` contains the absolute path of the video on the machine that produced it.
+- `sam3_output/run_info.json` and the `run_info.json` of `sam3d.ipynb` runs contain absolute paths of the machine that produced them.
