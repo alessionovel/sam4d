@@ -153,6 +153,10 @@ v0.2.x).
   masks by SAM 3 track ID, the ground height only from the calibration, and true masks are never an input.
 - Not rebuilt yet: the top view of the trajectory and the overlay video of the former `evaluate.ipynb`
   (`baseline.ipynb` and `smooth_template.ipynb` plot the errors over the frames).
+- **Size measure changed** (benchmark): the size is now measured on the occupied 5 cm voxels instead of the 1-99%
+  box of the points, which cut the thin parts with few points and made unevenly sampled reconstructions look up to
+  ~10% smaller (see `benchmark/README.md`). The numbers below use the new measure; the former one is still reported.
+  With the former measure the turntable `known` height looked right only because distance and size errors cancelled.
 - `smooth_template.ipynb` was added: the experiments done outside the repository (one template per car, tracked on the
   ground), rewritten step by step on top of the benchmark. One part of those experiments was dropped while porting:
   estimating the tyres' contact height from the masks, which turned out to be noise (see the notebook).
@@ -165,15 +169,15 @@ v0.2.x).
 | centre error | 10.4 m | 0.24 m | 9.2 m | 1.17 m |
 | rotation error | 12.3° | 12.2° | 3.6° | 3.6° |
 | frames with front/back swapped | 2 | 2 | 5-7 | 5-7 |
-| height error (as predicted / at the true distance) | -90% / -15% | -17% / -17% | -88% / +32% | +1% / -9% |
+| height error (as predicted / at the true distance) | -88% / -7% | -3% / -6% | -87% / +47% | +13% / +4% |
 | reprojection IoU | 0.60 | 0.65 | 0.36 | 0.75 |
 
 - **`estimate`**: the car is on the right viewing ray (lateral error 1-2 cm) but 8-11x too close and too small. On the
   turntable SAM 3D also assumes a focal length 0.64x the true one (narrow 29° lens).
 - **`known`** (SAM 3D given a metric point map from the calibration and the ground plane, added to `evaluate.ipynb`
   in November 2026 and kept in `sam3d.ipynb`) fixes the scale. On the turntable the car is still ~1.2 m too far and
-  ~10% too large: its height looks right only because the two errors cancel (-9% at the true distance). Open question:
-  the ground-plane scaling with a low (2 m) camera. Rotation does not change.
+  ~12% too large; at the true distance its size is about right. Open question: the ground-plane scaling with a low
+  (2 m) camera. Rotation does not change.
 - **Front/back swaps are label swaps**: in those frames the reconstruction drawn in the image is right, SAM 3D only
   labels the front as the back and compensates in the pose.
 - **SAM 3 is not the bottleneck**: its masks have IoU 0.91-0.97 with the true ones, and runs that gave SAM 3D the true
@@ -189,15 +193,15 @@ v0.2.x).
 | centre error | 0.24 -> 0.15 m | 1.18 -> 0.05 m |
 | rotation error | 12.2° -> 4.4° | 3.6° -> 0.8° |
 | frames with front/back swapped | 2 -> 0 | 5 -> 0 |
-| size change between frames (CV) | 7.2% -> 0 | 5.0% -> 0 |
+| size change between frames (CV) | 6.7% -> 0 | 5.4% -> 0 |
 | jump between consecutive frames (median / max) | 0.14 / 0.41 -> 0.04 / 0.08 m | 0.11 / 0.64 -> 0.01 / 0.04 m |
 | reprojection IoU | 0.65 -> 0.77 | 0.75 -> 0.88 |
 | realism (held-out frames) | 15.9 -> 20.1 dB | 13.8 -> 17.4 dB |
-| height error at the true distance | -17% -> -25% | -9% -> -15% |
+| size error at the true distance (L / W / H) | -1 / +6 / -6% -> -5 / +3 / -8% | 0 / +10 / +4% -> -6 / +4 / -7% |
 
-The car becomes consistent and more accurate; what gets worse is its size (6-10% too short and narrow, 15-25% too low
-at the true distance): the averaged model loses the thin parts at the top. Open problems: the size, and the unknown
-camera (`estimate`), where the ground plane must first be estimated.
+The car becomes consistent and more accurate; its size is mixed: ~5% too short and 7-8% too low at the true
+distance, but closer in width. Open problems: the size, and the unknown camera (`estimate`), where the ground plane
+must first be estimated.
 
 ## Models and licenses
 

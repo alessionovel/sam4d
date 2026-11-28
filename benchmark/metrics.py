@@ -7,6 +7,8 @@ in its own axes (`xyz_local`), their colours (`rgb`) and the mask it was given (
 The per-frame 3D, 2D and temporal metrics are those of the previous baseline notebook, unchanged (checked: same numbers). Added:
 - `L/W/H at true distance`: the size rescaled as if the object were at its true distance (separates the size error
   from the distance error);
+- the size is measured on the occupied voxels (`object_size`), not on a percentile box of the points (November 2026,
+  see benchmark/README.md); the former 1-99% box is kept as a secondary column;
 - `coverage`: frames with a result / usable frames;
 - `realism`: the reconstruction drawn into the empty background vs the real frame, on held-out frames;
 - `diagnostics`: distance ratio, implied focal length, reprojection with it (were in the former evaluate.ipynb).
@@ -20,6 +22,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
+from scipy import ndimage
 
 from . import data
 
@@ -96,6 +99,25 @@ def compare(a, b):
     return (inter / union if union else 0.0, inter / a.sum() if a.sum() else 0.0, inter / b.sum() if b.sum() else 0.0)
 
 
+# ---------------------------------------------------------------- object size
+SIZE_VOXEL_M = 0.05          # voxel edge, at the object's true scale
+SIZE_MIN_PART = 0.02         # a connected part counts if it has at least this fraction of the occupied voxels
+
+
+def object_size(pts):
+    """Length, width, height (along the true axes) of an object's points, in metres at the true scale.
+
+    The points are put in 5 cm voxels; parts smaller than 2% of the occupied voxels (stray points) are dropped; the
+    size is the full extent of the points left. Unlike a percentile box, it does not depend on how many points a part
+    has: a thin roll bar with few points counts as much as the body."""
+    v = np.floor(pts / SIZE_VOXEL_M).astype(int); v -= v.min(0)
+    occ = np.zeros(v.max(0) + 1, bool); occ[tuple(v.T)] = True
+    lab, _ = ndimage.label(occ, structure=np.ones((3, 3, 3)))
+    parts = np.bincount(lab.ravel())[1:]
+    keep = np.isin(lab[tuple(v.T)], np.flatnonzero(parts >= SIZE_MIN_PART * occ.sum()) + 1)
+    return np.ptp(pts[keep], 0)
+
+
 # ---------------------------------------------------------------- per-frame metrics
 def per_frame(preds, gt, cam, frames, C=None):
     """One row per frame with a result. Returns (table, C)."""
@@ -110,6 +132,7 @@ def per_frame(preds, gt, cam, frames, C=None):
         R_pred = p.M @ C.T; c_pred = R_pred @ c_obj + p.t
         err = c_pred - c_true; ray = c_true / np.linalg.norm(c_true)
         k = np.linalg.norm(c_true) / np.linalg.norm(c_pred)    # size as if at the true distance
+        box, size = size, object_size(pts * k) / k              # former 1-99% box; size on the occupied voxels
         pts_cam = (pts - c_obj) @ R_pred.T + c_pred
         rep = silhouette(pts_cam, p.scale, c_pred[2], cam)
         true_m = gt.mask(f, (cam.height, cam.width))
@@ -123,6 +146,7 @@ def per_frame(preds, gt, cam, frames, C=None):
                "heading_err_deg": (heading(R_pred) - heading(R_true) + 180) % 360 - 180,
                "L_pred_m": size[0], "W_pred_m": size[1], "H_pred_m": size[2],
                "L_true_dist_m": k * size[0], "W_true_dist_m": k * size[1], "H_true_dist_m": k * size[2],
+               "L_box_true_dist_m": k * box[0], "W_box_true_dist_m": k * box[1], "H_box_true_dist_m": k * box[2],
                "dist_ratio": k, "focal_ratio": f_eff / cam.K[0, 0],
                "reproj_iou_own_focal": compare(silhouette(pts_cam, p.scale, c_pred[2], own), true_m)[0]}
         for name, (a, b) in {"sam3_vs_true": (p.mask, true_m), "reproj_vs_true": (rep, true_m), "reproj_vs_sam3": (rep, p.mask)}.items():
@@ -143,7 +167,10 @@ def summary(df, gt, usable):
             "rot err > 90": int((df.rot_err_deg > 90).sum()),
             "L err (%)": pct("L_pred_m", L), "W err (%)": pct("W_pred_m", W), "H err (%)": pct("H_pred_m", H),
             "L err at true dist (%)": pct("L_true_dist_m", L), "W err at true dist (%)": pct("W_true_dist_m", W),
-            "H err at true dist (%)": pct("H_true_dist_m", H), "reproj IoU": df.reproj_vs_true_iou.median()}
+            "H err at true dist (%)": pct("H_true_dist_m", H), "reproj IoU": df.reproj_vs_true_iou.median(),
+            "L err at true dist, 1-99% box (%)": pct("L_box_true_dist_m", L),
+            "W err at true dist, 1-99% box (%)": pct("W_box_true_dist_m", W),
+            "H err at true dist, 1-99% box (%)": pct("H_box_true_dist_m", H)}
 
 
 def diagnostics(df):

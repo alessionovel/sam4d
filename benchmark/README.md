@@ -45,9 +45,18 @@ Computed on the usable frames that have a result. Unless stated, a table shows t
    (x forward, y left, z up) is estimated over the whole sequence (robust mean) and applied to every frame. It uses
    the ground truth and is fitted on the same frames, so rotation errors measure consistency and are slightly
    optimistic.
-2. **Centre and size** come from the box around the object's points between their 1st and 99th percentile along each
-   true axis (the ground truth gives the centre and size of the car's box). Thin parts (roll bar, top of the wing)
-   are mostly outside this box, for every method.
+2. **Centre** comes from the box around the object's points between their 1st and 99th percentile along each true
+   axis (the ground truth gives the centre of the car's box).
+3. **Size** (length, width, height along the true axes) is measured on the occupied voxels (`metrics.object_size`):
+   the points, at the object's true scale, are put in 5 cm voxels, parts with less than 2% of the occupied voxels
+   (stray points) are dropped, and the size is the full extent of the points left. It does not depend on how many
+   points a part has, so a thin roll bar counts as much as the body.
+
+   Until November 2026 the size was the 1-99% percentile box of the points, still reported as
+   `L/W/H err at true dist, 1-99% box (%)`. That box cuts the parts with few points: a method whose points are
+   spread unevenly (an averaged model, with sparse thin parts) looked up to ~10% smaller than one with the same shape
+   and evenly spread points. The voxel size and the 2% threshold were fixed before computing the new numbers, from the
+   point density (5 cm voxels hold about one point each on the surface of a 10-20 000-point car).
 
 **3D, per frame**
 
@@ -58,8 +67,9 @@ Computed on the usable frames that have a result. Unless stated, a table shows t
 | `centre err (m)` | distance between predicted and true centre; `depth err` its part along the optical axis (negative = too close), `lateral err` the part across it |
 | `rot err (deg)` | orientation error after the axis alignment; `rot err > 90` counts frames with front and back swapped |
 | `|heading err| (deg)` | error of the forward direction on the ground |
-| `L/W/H err (%)` | size error |
+| `L/W/H err (%)` | size error (occupied voxels, see above) |
 | `L/W/H err at true dist (%)` | size error once the object is moved to its true distance (size x true distance / predicted distance): separates a wrong size from a wrong distance |
+| `L/W/H err at true dist, 1-99% box (%)` | the same with the former size measure (percentile box), for comparison with earlier results |
 | `reproj IoU` | the reconstruction drawn with the true camera vs the true mask |
 
 **2D masks**: IoU, precision and recall of SAM 3 vs true, reprojection vs true, reprojection vs SAM 3. Precision
