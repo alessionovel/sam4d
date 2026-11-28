@@ -5,8 +5,6 @@
 # Notebook outputs
 sam3_output/
 sam3_output.zip
-sam3d_output/
-sam3d_output.zip
 eval_output/
 
 # Ground-truth sequences (large, kept outside the repository; see docs/EVALUATION.md)
