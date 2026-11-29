@@ -3,9 +3,9 @@
 Text-prompted vehicle tracking in video with **SAM 3**, followed by 3D reconstruction of each tracked vehicle in every frame with **SAM 3D Objects**.
 
 ```
-video ──> sam3.ipynb ──────────> sam3d.ipynb ──────────────────> smooth_template.ipynb ──> benchmark/
-          (track "car")          (3D per tracked car,             (one consistent model     (scores any result on
-          masks + track IDs       per frame)                       per car, smooth motion)   simulated sequences)
+video ──> sam3.ipynb ────────> sam3d.ipynb ──────────> smooth_template.ipynb ──> benchmark/
+          (track "car")        (3D per tracked car,    (one consistent model     (scores any result on
+          masks + track IDs    per frame)              per car, smooth motion)   simulated sequences)
 ```
 
 On simulated sequences with known ground truth, the benchmark (`benchmark/`) measures position, orientation, size, consistency over time and appearance: see [docs/EVALUATION.md](docs/EVALUATION.md).
@@ -58,7 +58,7 @@ The release workflow and how to update the submodule are described in [docs/RELE
 - Input: the same frames given to `sam3.ipynb` (`VIDEO_PATH`: a video file or a folder of numbered frames, at their original resolution), the `sam3.ipynb` output and, for `CAMERA_MODE = "known"`, the camera calibration (`CAMERA_FILE`).
 - Reconstructs every SAM 3 track (`TRACKS`) in every frame (`FRAMES`) whose SAM 3 mask is usable (large enough, not touching the border), each frame on its own from one image and one mask; hidden sides are inferred by the model. It never reads the ground truth.
 - `CAMERA_MODE`: `"estimate"` (SAM 3D as released) or `"known"` (calibrated camera + ground plane, simulated sequences).
-- Writes `eval_output/<name>_sam3d_<camera mode>/track_TTT/frame_NNNNNN.npz` (name: the sequence folder or the video) (pose, points, colours, mask), optionally the Gaussian splat (`SAVE_PLY`) and the mesh (`SAVE_MESH`), and `run_info.json` (frames used and skipped). Interrupted runs resume.
+- Writes `eval_output/<name>_sam3d_<camera mode>/track_TTT/frame_NNNNNN.npz` (name: the sequence folder or the video): the pose, the centres of up to 20 000 Gaussians with opacity above 0.5 as points (`MAX_POINTS`), their colours and the mask. With `SAVE_PLY` it also saves the full Gaussian splat (position, size, rotation, opacity and colour of every Gaussian, ~5-10 MB per frame), with `SAVE_MESH` the mesh. Plus `run_info.json` (frames used and skipped). Interrupted runs resume.
 
 ### 3. `smooth_template.ipynb`: one consistent car (needs `CAMERA_MODE = "known"`)
 - Starts from the `sam3d.ipynb` results and fixes one problem per step, each scored with the benchmark: (1) front/back label swaps, (2) one model for the whole video (vote average of all frames vs the medoid frame), (3) tracking that model on the ground plane by fitting the SAM 3 masks (position and heading per frame, one scale per video), (4) smoothing the trajectory, (5) colours from the video frames. It also lists what was tried and left out.
@@ -131,6 +131,7 @@ SAM 3D officially requires 32 GB of VRAM, but it runs on 24 GB as long as about 
 ## Known limitations
 
 - SAM 3D is a single-image model: `sam3d.ipynb` reconstructs each object in each frame from that view alone, with no fusion across frames (that is what methods built on top of it address).
+- The methods and the benchmark work on points (the centres of SAM 3D's Gaussians), not on the full Gaussian splats, so reconstructions are drawn as dots, with gaps. The runs in `eval_output/` and in the releases have no `.ply` files (made with `SAVE_PLY = False`).
 - Small, distant or occluded objects give poor reconstructions. The `low` SAM 3 preset (640 px) hurts quality noticeably.
 - SAM 3 memory still grows slowly with video length (~20 MB per frame), so clips much longer than 300 frames may need a lower preset.
 
@@ -200,8 +201,26 @@ v0.2.x).
 | size error at the true distance (L / W / H) | -1 / +6 / -6% -> -5 / +3 / -8% | 0 / +10 / +4% -> -6 / +4 / -7% |
 
 The car becomes consistent and more accurate; its size is mixed: ~5% too short and 7-8% too low at the true
-distance, but closer in width. Open problems: the size, and the unknown camera (`estimate`), where the ground plane
-must first be estimated.
+distance, but closer in width. Open problems: see Future work.
+
+**Future work**
+
+- **Render with the full Gaussian splats.** The points we use are the centres of SAM 3D's Gaussians: they carry the
+  geometry (where the car is, how big, which way it points), but not its appearance (each Gaussian's size, rotation
+  and opacity). Splats would not make the reconstruction itself easier: SAM 3D's per-frame splats change shape and
+  size, swap front and back and jump between frames exactly like the points, so every step of
+  `smooth_template.ipynb` is still needed. Merging Gaussians from many frames into one model is also harder than
+  voting points into voxels: it blurs and duplicates them unless they are re-optimised on the frames, and in our
+  tests that optimisation made the centre worse. The plan is therefore hybrid: geometry and tracking on points, as
+  now, and the full splat used only to draw the final car, moved with the tracked poses. That gives a solid,
+  realistic car instead of dots. A splat-based silhouette might also fit the masks better than fixed-size discs, and
+  reduce the ~5% short length: to be tested. It needs a `sam3d.ipynb` run with `SAVE_PLY = True` (GPU, ~10 minutes
+  for both sequences) and a Gaussian renderer in the benchmark and the videos.
+- **The missing data:** frame 2159 of `lap_01_slalom` and the `lap_02_circle` sequence (same GPU session).
+- **The size:** recover the ~5% of length and the thin parts at the top, for example by fitting the model's
+  proportions with a constraint towards SAM 3D's.
+- **The unknown camera:** estimate the ground plane and the camera from the scene, to run the method on uncalibrated
+  videos such as the example traffic video.
 
 ## Models and licenses
 
