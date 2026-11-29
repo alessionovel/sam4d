@@ -197,6 +197,11 @@ class GroundTruth:
         return np.array(Image.open(p).convert("L")) > 127 if p.exists() else np.zeros(shape, bool)
 
 
+def has_ground_truth(sequence):
+    """True if sequences/<sequence>/ has a ground truth (gt.csv): a real video, even calibrated, has none."""
+    return (SEQUENCES / sequence / "gt.csv").exists()
+
+
 def load_ground_truth(sequence):
     seq = SEQUENCES / sequence
     with open(seq / "gt.csv", newline="") as fh:
