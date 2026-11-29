@@ -63,6 +63,7 @@ The release workflow and how to update the submodule are described in [docs/RELE
 ### 3. `smooth_template.ipynb`: one consistent car (needs `CAMERA_MODE = "known"`)
 - Starts from the `sam3d.ipynb` results and fixes one problem per step, each scored with the benchmark: (1) front/back label swaps, (2) one model for the whole video (vote average of all frames vs the medoid frame), (3) tracking that model on the ground plane by fitting the SAM 3 masks (position and heading per frame, one scale per video), (4) smoothing the trajectory, (5) colours from the video frames. It also lists what was tried and left out.
 - Uses only the frames, the SAM 3 masks, the SAM 3D results and the calibration (never the ground truth, never the frame rate). Every SAM 3 track gets its own model.
+- Also runs on videos without ground truth (a real video), as long as the camera is calibrated (`camera.json` and a `sam3d.ipynb` run with `CAMERA_MODE = "known"`): every run is processed and saved, and only sequences with a ground truth are scored. `baseline.ipynb` lists the others without scoring them.
 - Writes `eval_output/<name>_template_known/` in the same format as `sam3d.ipynb`, and its table to `eval_output/benchmark_results/smooth_template_tables.csv`, with a video of every step in `eval_output/videos/`. CPU only, ~10 min on a laptop with the videos (environment `sam4d`).
 
 ### 4. `benchmark/`: scoring against ground truth
