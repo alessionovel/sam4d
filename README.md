@@ -17,6 +17,7 @@ On simulated sequences with known ground truth, the benchmark (`benchmark/`) mea
 ├── sam3.ipynb             # Step 1: segment and track every object matching a text prompt
 ├── sam3d.ipynb            # Step 2: SAM 3D on every frame, for every SAM 3 track (never reads the ground truth)
 ├── benchmark/             # Data, metrics and rules to score any method against the ground truth
+├── tools/                 # SAM 3D meshes: placed in the camera (mesh_to_camera.py), preview video (mesh_clip.py)
 ├── environment.yml        # Laptop environment "sam4d" for the benchmark and the analysis notebooks (no GPU)
 ├── baseline.ipynb         # Scores the raw SAM 3 + SAM 3D results with the benchmark (the reference numbers)
 ├── smooth_template.ipynb  # Step 3: one consistent model per car, tracked on the ground, scored step by step
@@ -58,7 +59,7 @@ The release workflow and how to update the submodule are described in [docs/RELE
 - Input: the same frames given to `sam3.ipynb` (`VIDEO_PATH`: a video file or a folder of numbered frames, at their original resolution), the `sam3.ipynb` output and, for `CAMERA_MODE = "known"`, the camera calibration (`CAMERA_FILE`).
 - Reconstructs every SAM 3 track (`TRACKS`) in every frame (`FRAMES`) whose SAM 3 mask is usable (large enough, not touching the border), each frame on its own from one image and one mask; hidden sides are inferred by the model. It never reads the ground truth.
 - `CAMERA_MODE`: `"estimate"` (SAM 3D as released) or `"known"` (calibrated camera + ground plane, simulated sequences).
-- Writes `eval_output/<name>_sam3d_<camera mode>/track_TTT/frame_NNNNNN.npz` (name: the sequence folder or the video): the pose, the centres of up to 20 000 Gaussians with opacity above 0.5 as points (`MAX_POINTS`), their colours and the mask. With `SAVE_PLY` it also saves the full Gaussian splat (position, size, rotation, opacity and colour of every Gaussian, ~5-10 MB per frame), with `SAVE_MESH` the mesh. Plus `run_info.json` (frames used and skipped). Interrupted runs resume.
+- Writes `eval_output/<name>_sam3d_<camera mode>/track_TTT/frame_NNNNNN.npz` (name: the sequence folder or the video): the pose, the centres of up to 20 000 Gaussians with opacity above 0.5 as points (`MAX_POINTS`), their colours and the mask. With `SAVE_PLY` it also saves the full Gaussian splat (position, size, rotation, opacity and colour of every Gaussian, ~5-10 MB per frame), with `SAVE_MESH` the mesh (in SAM 3D's object space with y up; `tools/mesh_to_camera.py` places it in the camera). Plus `run_info.json` (frames used and skipped). Interrupted runs resume.
 
 ### 3. `smooth_template.ipynb`: one consistent car (needs `CAMERA_MODE = "known"`)
 - Starts from the `sam3d.ipynb` results and fixes one problem per step, each scored with the benchmark: (1) front/back label swaps, (2) one model for the whole video (vote average of all frames vs the medoid frame), (3) tracking that model on the ground plane by fitting the SAM 3 masks (position and heading per frame, one scale per video), (4) smoothing the trajectory, (5) colours from the video frames. It also lists what was tried and left out.
@@ -97,6 +98,7 @@ The [latest release](https://github.com/alessionovel/sam4d/releases/latest) alwa
 | `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on them, `estimate` and `known` camera |
 | `<sequence>_template.zip` | `smooth_template.ipynb` result on them |
 | `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `smooth_template.ipynb` |
+| `<sequence>_sam3d_meshes.zip` | `sam3d.ipynb` runs with `SAVE_MESH = True` (known camera) on `lap_01_slalom` and `lap_03_turntable`: SAM 3D's mesh of every frame, the same mesh placed in the camera, and a preview video |
 | `SHA256SUMS` | checksums |
 
 Large sequences are split into `_part1.zip` and `_part2.zip`: unzip both, they extract into the same `sequences/<name>/` folder.
@@ -132,7 +134,7 @@ SAM 3D officially requires 32 GB of VRAM, but it runs on 24 GB as long as about 
 ## Known limitations
 
 - SAM 3D is a single-image model: `sam3d.ipynb` reconstructs each object in each frame from that view alone, with no fusion across frames (that is what methods built on top of it address).
-- The methods and the benchmark work on points (the centres of SAM 3D's Gaussians), not on the full Gaussian splats, so reconstructions are drawn as dots, with gaps. The runs in `eval_output/` and in the releases have no `.ply` files (made with `SAVE_PLY = False`).
+- The methods and the benchmark work on points (the centres of SAM 3D's Gaussians), not on the full Gaussian splats, so reconstructions are drawn as dots, with gaps. The runs in `eval_output/` and in the releases have no `.ply` files (made with `SAVE_PLY = False`). The meshes in `*_sam3d_meshes.zip` are SAM 3D's raw per-frame meshes: no method or benchmark uses them yet.
 - Small, distant or occluded objects give poor reconstructions. The `low` SAM 3 preset (640 px) hurts quality noticeably.
 - SAM 3 memory still grows slowly with video length (~20 MB per frame), so clips much longer than 300 frames may need a lower preset.
 
@@ -217,7 +219,12 @@ distance, but closer in width. Open problems: see Future work.
   realistic car instead of dots. A splat-based silhouette might also fit the masks better than fixed-size discs, and
   reduce the ~5% short length: to be tested. It needs a `sam3d.ipynb` run with `SAVE_PLY = True` (GPU, ~10 minutes
   for both sequences) and a Gaussian renderer in the benchmark and the videos.
-- **The missing data:** frame 2159 of `lap_01_slalom` and the `lap_02_circle` sequence (same GPU session).
+- **One mesh per car.** SAM 3D's per-frame meshes are complete and clean (wheels, roll hoop, wings, the hidden side),
+  but change shape and pose between frames like the points. Two ways to get one consistent mesh: SAM 3D's mesh of the
+  frame closest to the averaged model, moved with the poses of `smooth_template.ipynb`; or a fused mesh, voting the
+  aligned per-frame meshes into one occupancy grid and extracting its surface (marching cubes). The data is in
+  `*_sam3d_meshes.zip` (v0.4.0).
+- **The missing data:** frame 2159 of `lap_01_slalom` (reconstructed only in `lap_01_slalom_sam3d_meshes.zip` so far) and the `lap_02_circle` sequence.
 - **The size:** recover the ~5% of length and the thin parts at the top, for example by fitting the model's
   proportions with a constraint towards SAM 3D's.
 - **The unknown camera:** estimate the ground plane and the camera from the scene, to run the method on uncalibrated

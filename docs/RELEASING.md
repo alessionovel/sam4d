@@ -62,6 +62,7 @@ Update the table above in the same commit.
 | `<sequence>_sam3_output.zip` | `sam3.ipynb` output on it (extracts to `eval_output/sam3_<sequence>/`) |
 | `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on it (extracts to `eval_output/<sequence>_sam3d_<camera mode>/`) |
 | `<sequence>_template.zip` | `smooth_template.ipynb` result on it (extracts to `eval_output/<sequence>_template_known/`) |
+| `<sequence>_sam3d_meshes.zip` | `sam3d.ipynb` run with `SAVE_MESH = True` on it, with the camera-frame meshes and a preview video (extracts to `eval_output/meshes/`) |
 | `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `smooth_template.ipynb` (extracts to `eval_output/benchmark_results/` and `eval_output/videos/`) |
 | `<sequence>_eval_output.zip` | releases up to v0.2.x: runs of the former `evaluate.ipynb` (extract to `eval_output/<sequence>_*/`) |
 | `<sequence>_*.mp4`, `.gif` | releases up to v0.2.x: preview videos of those runs (from v0.3.0 the videos are in `benchmark_results.zip`) |
