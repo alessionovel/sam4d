@@ -93,12 +93,12 @@ The [latest release](https://github.com/alessionovel/sam4d/releases/latest) alwa
 |---|---|
 | `input_video.mp4` | 1920x1080 traffic video (25 fps, 3084 frames) |
 | `sam3_output.zip` | `sam3.ipynb` output for it: prompt `car`, `high` preset (processed at 1280x720), 300 frames at 12.5 fps, 35 tracked cars |
-| `<sequence>_sequence.zip` | the three simulated Vadena sequences with ground truth: `lap_01_slalom`, `lap_03_turntable`, `lap_02_circle` (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
-| `<sequence>_sam3_output.zip` | `sam3.ipynb` output on `lap_01_slalom` and `lap_03_turntable` |
+| `<sequence>_sequence.zip` | the simulated Vadena sequences with ground truth: `lap_01_slalom`, `lap_03_turntable`, `lap_02_circle` (the Kraken) and `lap_04_model3_turntable` (a stock CARLA Tesla Model 3, filmed like `lap_03_turntable`) (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
+| `<sequence>_sam3_output.zip` | `sam3.ipynb` output on `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable` |
 | `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on them, `estimate` and `known` camera |
 | `<sequence>_template.zip` | `smooth_template.ipynb` result on them |
 | `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `smooth_template.ipynb` |
-| `<sequence>_sam3d_meshes.zip` | `sam3d.ipynb` runs with `SAVE_MESH = True` (known camera) on `lap_01_slalom` and `lap_03_turntable`: SAM 3D's mesh of every frame, the same mesh placed in the camera, and a preview video |
+| `<sequence>_sam3d_meshes.zip` | `sam3d.ipynb` runs with `SAVE_MESH = True` (known camera) on `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable`: SAM 3D's mesh of every frame, the same mesh placed in the camera, and a preview video |
 | `SHA256SUMS` | checksums |
 
 Large sequences are split into `_part1.zip` and `_part2.zip`: unzip both, they extract into the same `sequences/<name>/` folder.
@@ -116,7 +116,7 @@ cd ..
 
 The zips already contain their top-level folder (`sam3_output/`, `sequences/<name>/`, `eval_output/...`), so they land in the right place. Keep or delete `release/` afterwards. `baseline.ipynb` and `smooth_template.ipynb` can then be run directly.
 
-Releases up to v0.2.x were made before the current layout: their SAM 3D runs are in `eval_output/<sequence>_sam3*` and `eval_output/<sequence>_gt_*` folders of the former `evaluate.ipynb` (the `_gt_` ones used the true masks as input), they also contain the output of the former single-frame `sam3d.ipynb` (`sam3d_output.zip`) and preview videos, and `lap_01_slalom`'s `camera.json` has no `ground_z`. From v0.3.0 those assets are replaced by the ones above. `lap_02_circle` has not been run with the current notebooks yet (it needs `sam3.ipynb` and `sam3d.ipynb` on a GPU): the results below are on `lap_01_slalom` and `lap_03_turntable` only.
+Releases up to v0.2.x were made before the current layout: their SAM 3D runs are in `eval_output/<sequence>_sam3*` and `eval_output/<sequence>_gt_*` folders of the former `evaluate.ipynb` (the `_gt_` ones used the true masks as input), they also contain the output of the former single-frame `sam3d.ipynb` (`sam3d_output.zip`) and preview videos, and `lap_01_slalom`'s `camera.json` has no `ground_z`. From v0.3.0 those assets are replaced by the ones above. `lap_02_circle` has not been run with the current notebooks yet (it needs `sam3.ipynb` and `sam3d.ipynb` on a GPU): the results below are on `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable` only.
 
 With `sam3_output/` in place, `sam3d.ipynb` can be run directly, without running SAM 3 first. Splats (`.ply`) can be viewed in a Gaussian-splat viewer such as [SuperSplat](https://superspl.at/editor); meshes (`.glb`) open in Blender or any glTF viewer.
 
@@ -205,6 +205,30 @@ v0.2.x).
 
 The car becomes consistent and more accurate; its size is mixed: ~5% too short and 7-8% too low at the true
 distance, but closer in width. Open problems: see Future work.
+
+**A stock road car: `lap_04_model3_turntable`** (December 2026, release v0.5.0). CARLA's Tesla Model 3 filmed like
+the Kraken turntable (same place, light and lens; camera 16.5 m away so the car fills the same ~12% of the frame;
+76 frames at 3 frames/s; `known` camera unless stated):
+
+| | Kraken turntable, per frame | Model 3, per frame | Model 3, `smooth_template.ipynb` |
+|---|---|---|---|
+| centre error | 1.18 m | 0.39 m (0.29 m too close) | 0.23 m (0.22 m too far) |
+| rotation error | 3.6° | 6.1° | 6.1° |
+| frames with front/back swapped | 5 | 0 | 0 |
+| size error at the true distance (L / W / H) | 0 / +10 / +4% | -2 / 0 / +3% | -8 / +7 / -5% |
+| reprojection IoU | 0.75 | 0.82 | 0.93 |
+| jump between consecutive frames (median / max) | 0.11 / 0.64 m | 0.08 / 0.31 m | 0.03 / 0.13 m |
+| realism (held-out frames) | 13.8 dB | 13.6 dB | 17.0 dB |
+
+- SAM 3D does clearly better per frame on an ordinary car than on the Formula Student car: a third of the centre
+  error, no front/back swaps, the size within 3% at the true distance, and its meshes overlap the SAM 3 masks with a
+  median IoU of 0.86 (Kraken 0.76). SAM 3's masks are also better (IoU 0.99 with the true ones, Kraken 0.97).
+- The orientation is worse (6° instead of 3.6°) and `smooth_template.ipynb` does not fix it; it improves the centre,
+  the jitter and the fit to the masks, but overshoots in depth and makes the car ~8% too short. Its steps were tuned
+  on the Kraken.
+- CARLA's box for the Model 3 is loose (it stands off the body, mostly in width), so the true size is a little
+  smaller than the reference: the width errors are slightly pessimistic.
+- `estimate` camera: the car is ~24x too close (centre error 15.9 m; SAM 3D assumes a focal length 0.55x the true one).
 
 **Future work**
 
