@@ -61,9 +61,9 @@ Update the table above in the same commit.
 | `<sequence>_sequence.zip` | an evaluation sequence (extracts to `sequences/<name>/`) |
 | `<sequence>_sam3_output.zip` | `sam3.ipynb` output on it (extracts to `eval_output/sam3_<sequence>/`) |
 | `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on it (extracts to `eval_output/<sequence>_sam3d_<camera mode>/`) |
-| `<sequence>_template.zip` | `smooth_template.ipynb` result on it (extracts to `eval_output/<sequence>_template_known/`) |
+| `<sequence>_points.zip` | `pipeline_points.ipynb` result on it (extracts to `eval_output/<sequence>_points_known/`; up to v0.5.x `<sequence>_template.zip`, from `smooth_template.ipynb`) |
 | `<sequence>_sam3d_meshes.zip` | `sam3d.ipynb` run with `SAVE_MESH = True` on it, with the camera-frame meshes and a preview video (extracts to `eval_output/meshes/`) |
-| `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `smooth_template.ipynb` (extracts to `eval_output/benchmark_results/` and `eval_output/videos/`) |
+| `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `pipeline_points.ipynb` (extracts to `eval_output/benchmark_results/` and `eval_output/videos/`) |
 | `<sequence>_eval_output.zip` | releases up to v0.2.x: runs of the former `evaluate.ipynb` (extract to `eval_output/<sequence>_*/`) |
 | `<sequence>_*.mp4`, `.gif` | releases up to v0.2.x: preview videos of those runs (from v0.3.0 the videos are in `benchmark_results.zip`) |
 | `SHA256SUMS` | `sha256sum` of every other asset |
@@ -75,7 +75,7 @@ Each asset must be under GitHub's 2 GB per-file limit.
 The release notes record what is needed to reproduce the run:
 - **sam3.ipynb:** prompts, preset, number of frames, fps, resolution, number of tracked objects;
 - **sam3d.ipynb:** sequence or video, `CAMERA_MODE`, `TRACKS`, `FRAMES`, `MIN_MASK_AREA`, `SKIP_BORDER`, seed (all in `run_info.json`);
-- **smooth_template.ipynb:** the `sam3d.ipynb` runs it started from, `SMOOTH_PERIOD` (also in `run_info.json`);
+- **pipeline_points.ipynb:** the `sam3d.ipynb` runs it started from, `SMOOTH_PERIOD` (also in `run_info.json`);
 - **hardware:** GPU and measured VRAM peaks.
 
 See [v0.2.0](https://github.com/alessionovel/sam4d/releases/tag/v0.2.0) for an example.

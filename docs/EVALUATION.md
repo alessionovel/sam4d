@@ -12,9 +12,9 @@ sequences/<name>/ (gt.csv, masks/, traj.json) ───────────�
 ```
 
 Methods built on top of SAM 3D read its results and write theirs in the same format, so the benchmark scores them the
-same way: `smooth_template.ipynb` writes `eval_output/<name>_template_known/`.
+same way: `pipeline_points.ipynb` writes `eval_output/<name>_points_known/`.
 
-**Pipelines never read the ground truth.** `sam3.ipynb`, `sam3d.ipynb`, `smooth_template.ipynb` and any method built on them use only
+**Pipelines never read the ground truth.** `sam3.ipynb`, `sam3d.ipynb`, `pipeline_points.ipynb` and any method built on them use only
 the frames, the SAM 3 output and the camera calibration. The ground truth (`gt.csv`, `masks/`, `traj.json`'s size) is
 read only by the benchmark. See [benchmark/README.md](../benchmark/README.md).
 
@@ -81,7 +81,7 @@ The object size (length, width, height of the box) is read from `traj.json` (`bb
    `eval_output/<name>_sam3d_<camera mode>/track_TTT/frame_NNNNNN.npz` plus `run_info.json` (frames used and skipped).
    Interrupted runs resume (`RESUME = True`).
 3. **Scoring**: the benchmark (`benchmark/`), see [benchmark/README.md](../benchmark/README.md). `baseline.ipynb` does it for the raw SAM 3D runs (a few minutes on a laptop, no GPU, environment `sam4d`).
-4. **Improving**: `smooth_template.ipynb` (environment `sam4d`, ~10 min with the videos) starts from the `known` runs, builds one model per tracked car and tracks it on the ground, scoring every step against the baseline.
+4. **Improving**: `pipeline_points.ipynb` (environment `sam4d`, ~10 min with the videos) starts from the `known` runs, builds one model per tracked car and tracks it on the ground, scoring every step against the baseline.
 
 ### Camera given to SAM 3D (`CAMERA_MODE`)
 
