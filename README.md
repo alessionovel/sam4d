@@ -105,7 +105,8 @@ The [latest release](https://github.com/alessionovel/sam4d/releases/latest) alwa
 | `<sequence>_sam3_output.zip` | `sam3.ipynb` output on `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable` |
 | `<sequence>_sam3d.zip` | `sam3d.ipynb` runs on them, `estimate` and `known` camera |
 | `<sequence>_points.zip` | `pipeline_points.ipynb` result on them (up to v0.5.x named `<sequence>_template.zip`, extracting to `eval_output/<sequence>_template_known/`: rename that folder to `<sequence>_points_known/`) |
-| `benchmark_results.zip` | the tables and videos of `baseline.ipynb` and `pipeline_points.ipynb` |
+| `<sequence>_mesh.zip` | `pipeline_mesh.ipynb` results on them, steps 3 and 4 (from v0.6.0) |
+| `benchmark_results.zip` | the tables and videos of `baseline.ipynb`, `pipeline_points.ipynb` and `pipeline_mesh.ipynb` |
 | `<sequence>_sam3d_meshes.zip` | `sam3d.ipynb` runs with `SAVE_MESH = True` (known camera) on `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable`: SAM 3D's mesh of every frame, the same mesh placed in the camera, and a preview video |
 | `SHA256SUMS` | checksums |
 
