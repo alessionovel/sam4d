@@ -3,9 +3,10 @@
 Text-prompted vehicle tracking in video with **SAM 3**, followed by 3D reconstruction of each tracked vehicle in every frame with **SAM 3D Objects**.
 
 ```
-video ──> sam3.ipynb ────────> sam3d.ipynb ──────────> pipeline_points.ipynb ──> benchmark/
-          (track "car")        (3D per tracked car,    (one consistent model     (scores any result on
-          masks + track IDs    per frame)              per car, smooth motion)   simulated sequences)
+video ──> sam3.ipynb ────────> sam3d.ipynb ──────────> pipeline_points.ipynb ──> pipeline_mesh.ipynb ──> benchmark/
+          (track "car")        (3D per tracked car,    (one consistent model     (the same car as one      (scores any result on
+          masks + track IDs    per frame)              per car, smooth motion)   surface, from SAM 3D's    simulated sequences)
+                                                                                  meshes)
 ```
 
 On simulated sequences with known ground truth, the benchmark (`benchmark/`) measures position, orientation, size, consistency over time and appearance: see [docs/EVALUATION.md](docs/EVALUATION.md).
@@ -21,6 +22,7 @@ On simulated sequences with known ground truth, the benchmark (`benchmark/`) mea
 ├── environment.yml        # Laptop environment "sam4d" for the benchmark and the analysis notebooks (no GPU)
 ├── baseline.ipynb         # Scores the raw SAM 3 + SAM 3D results with the benchmark (the reference numbers)
 ├── pipeline_points.ipynb  # Step 3: one consistent model per car, tracked on the ground, scored step by step
+├── pipeline_mesh.ipynb    # Step 4: the same car as one surface built from SAM 3D's meshes, tracked with its outline
 ├── pipeline.py            # Code shared by the pipeline notebooks (inputs, ground tracker, smoothing, colours, saving, scoring)
 ├── sam-3d-objects/        # git submodule: Meta's SAM 3D Objects code, pinned (see below)
 ├── docs/
@@ -68,7 +70,12 @@ The release workflow and how to update the submodule are described in [docs/RELE
 - Also runs on videos without ground truth (a real video), as long as the camera is calibrated (`camera.json` and a `sam3d.ipynb` run with `CAMERA_MODE = "known"`): every run is processed and saved, and only sequences with a ground truth are scored. `baseline.ipynb` lists the others without scoring them.
 - Writes `eval_output/<name>_points_known/` in the same format as `sam3d.ipynb`, and its table to `eval_output/benchmark_results/pipeline_points_tables.csv`, with a video of every step in `eval_output/videos/`. CPU only, ~10 min on a laptop with the videos (environment `sam4d`).
 
-### 4. `benchmark/`: scoring against ground truth
+### 4. `pipeline_mesh.ipynb`: one surface car (needs `pipeline_points.ipynb` and SAM 3D's meshes)
+- Starts from the result of `pipeline_points.ipynb` and SAM 3D's mesh of every frame (`sam3d.ipynb` with `SAVE_MESH = True`), and fixes one problem per step, each scored with the benchmark: (1) one closed surface for the whole video, by a vote of the frames' meshes as volumes (tolerant, so that thin parts survive), placed with the poses of `pipeline_points`; (2) tracking that surface with its exact outline; (3) fitting its length, width and height to the SAM 3 masks; (4) a separate version to look at: one SAM 3D mesh with its own colours on the poses of step 3. It also lists what was tried and left out, and why every setting has its value.
+- Same rules as `pipeline_points.ipynb`: never the ground truth, never the frame rate.
+- Writes `eval_output/<name>_mesh_known/` (step 3) and `eval_output/<name>_mesh_nice_known/` (step 4) in the format of `sam3d.ipynb` plus the triangles (`faces`, see `benchmark/README.md`), its table to `eval_output/benchmark_results/pipeline_mesh_tables.csv`, and a video of every step in `eval_output/videos/`. CPU only (environment `sam4d`); steps 2-3 take tens of minutes.
+
+### 5. `benchmark/`: scoring against ground truth
 - Reads the results of any method in that format and the sequence's ground truth, and computes the metrics: position, orientation, size, 2D masks, consistency over time, realism. Rules and definitions: [benchmark/README.md](benchmark/README.md).
 - `baseline.ipynb` scores the raw output of `sam3d.ipynb` (both camera modes, both simulated sequences) and writes the tables to `eval_output/benchmark_results/baseline_*.csv`: the reference every improvement is compared to. It also saves a video of every run in `eval_output/videos/` (`benchmark/video.py`), to check the results by eye.
 
@@ -84,7 +91,7 @@ The release workflow and how to update the submodule are described in [docs/RELE
 3. Get the input video, either from the [example data](#example-data) or your own, and put it next to the notebooks as `input_video.mp4`.
 4. Run `sam3.ipynb` with the `.venv-sam3` kernel, top to bottom.
 5. Run `sam3d.ipynb` with the `.venv-sam3d` kernel, top to bottom (Linux with an NVIDIA GPU only, see [Hardware](#hardware)). For the example video: `VIDEO_PATH = "input_video.mp4"`, `SAM3_OUTPUT_DIR = "./sam3_output"`, `CAMERA_MODE = "estimate"` and a few frames, e.g. `FRAME_NUMBERS = [192]` (35 cars x 300 frames would take hours).
-6. To measure against ground truth: `sam3.ipynb` and `sam3d.ipynb` on a simulated sequence, then `baseline.ipynb` and `pipeline_points.ipynb` with the `sam4d` kernel (`environment.yml`; laptop, no GPU), see [docs/EVALUATION.md](docs/EVALUATION.md).
+6. To measure against ground truth: `sam3.ipynb` and `sam3d.ipynb` on a simulated sequence, then `baseline.ipynb`, `pipeline_points.ipynb` and (with `SAVE_MESH = True`) `pipeline_mesh.ipynb` with the `sam4d` kernel (`environment.yml`; laptop, no GPU), see [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Example data
 
@@ -231,6 +238,24 @@ the Kraken turntable (same place, light and lens; camera 16.5 m away so the car 
   smaller than the reference: the width errors are slightly pessimistic.
 - `estimate` camera: the car is ~24x too close (centre error 15.9 m; SAM 3D assumes a focal length 0.55x the true one).
 
+**Results of `pipeline_mesh.ipynb`** (December 2026; same frames, `known` camera; `pipeline_points.ipynb` -> step 3)
+
+| | slalom | Kraken turntable | Model 3 |
+|---|---|---|---|
+| centre error | 0.15 -> 0.16 m | 0.05 -> 0.07 m | 0.23 -> 0.07 m |
+| rotation error | 4.4° -> 4.4° | 0.84° -> 0.62° | 6.1° -> 0.8° |
+| size error at the true distance (L / W / H) | -5 / +3 / -8% -> -2 / -1 / 0% | -6 / +4 / -7% -> +1 / -3 / -1% | -8 / +7 / -5% -> -2 / -2 / -2% |
+| reprojection IoU (points: discs; mesh: filled surface) | 0.77 -> 0.80 | 0.88 -> 0.88 | 0.93 -> 0.94 |
+| jump between consecutive frames (median / max) | 0.04 / 0.08 -> 0.04 / 0.07 m | 0.012 / 0.04 -> 0.005 / 0.02 m | 0.03 / 0.13 -> 0.02 / 0.07 m |
+| realism (held-out frames) | 20.1 -> 20.3 dB | 17.4 -> 17.7 dB | 17.0 -> 20.0 dB |
+
+- A closed surface instead of points: no holes, thin parts (wings, roll bar) kept by a tolerant vote of the frames'
+  meshes. Tracking its exact outline and fitting its proportions to the masks fixes the Model 3 (the drifts of the
+  heading of `pipeline_points.ipynb`, up to 50°, are gone) and the ~5% short length; the Kraken stays about the same
+  (2 cm worse centre on the turntable).
+- Step 4 (one SAM 3D mesh with its own colours, on the poses of step 3) looks the most like a car but is not more
+  accurate: proportions of a single frame, colours without the light of the video (realism 15.2-15.7 dB).
+
 **Future work**
 
 - **Render with the full Gaussian splats.** The points we use are the centres of SAM 3D's Gaussians: they carry the
@@ -244,14 +269,10 @@ the Kraken turntable (same place, light and lens; camera 16.5 m away so the car 
   realistic car instead of dots. A splat-based silhouette might also fit the masks better than fixed-size discs, and
   reduce the ~5% short length: to be tested. It needs a `sam3d.ipynb` run with `SAVE_PLY = True` (GPU, ~10 minutes
   for both sequences) and a Gaussian renderer in the benchmark and the videos.
-- **One mesh per car.** SAM 3D's per-frame meshes are complete and clean (wheels, roll hoop, wings, the hidden side),
-  but change shape and pose between frames like the points. Two ways to get one consistent mesh: SAM 3D's mesh of the
-  frame closest to the averaged model, moved with the poses of `pipeline_points.ipynb`; or a fused mesh, voting the
-  aligned per-frame meshes into one occupancy grid and extracting its surface (marching cubes). The data is in
-  `*_sam3d_meshes.zip` (v0.4.0).
 - **The missing data:** frame 2159 of `lap_01_slalom` (reconstructed only in `lap_01_slalom_sam3d_meshes.zip` so far) and the `lap_02_circle` sequence.
-- **The size:** recover the ~5% of length and the thin parts at the top, for example by fitting the model's
-  proportions with a constraint towards SAM 3D's.
+- **The size:** `pipeline_mesh.ipynb` fits the proportions of its surface to the masks (sizes within ~3%); the
+  points of `pipeline_points.ipynb` are still ~5% short. The depth of the Model 3 still depends on the fitted size by
+  ~10 cm.
 - **The unknown camera:** estimate the ground plane and the camera from the scene, to run the method on uncalibrated
   videos such as the example traffic video.
 

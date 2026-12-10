@@ -1,5 +1,5 @@
 # Laptop environment "sam4d": the benchmark and the notebooks that score or post-process results
-# (baseline.ipynb, ...). No GPU, no PyTorch: runs on macOS (Apple Silicon), Linux, Windows.
+# (baseline.ipynb, pipeline_points.ipynb, pipeline_mesh.ipynb). No GPU, no PyTorch: runs on macOS (Apple Silicon), Linux, Windows.
 # sam3.ipynb and sam3d.ipynb need their own GPU environments instead (docs/SETUP.md).
 #   conda env create -f environment.yml
 #   conda activate sam4d
@@ -20,5 +20,8 @@ dependencies:
       - pillow
       - matplotlib
       - opencv-python-headless
+      - scikit-image            # pipeline_mesh.ipynb: surfaces (marching cubes)
+      - trimesh                 # pipeline_mesh.ipynb: reading SAM 3D's meshes (.glb)
+      - fast-simplification     # pipeline_mesh.ipynb: fewer triangles
       - ipykernel
       - jupyterlab

@@ -4,6 +4,7 @@ The notebooks explain each step and call these functions; nothing here reads the
 which is the benchmark side (it scores the results, it never feeds them).
 """
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -23,6 +24,14 @@ def chamfer(a, b):
     """Symmetric mean nearest-neighbour distance between two small point sets."""
     d = ((a[:, None] - b[None]) ** 2).sum(-1)
     return np.sqrt(d.min(1)).mean() + np.sqrt(d.min(0)).mean()
+
+
+ROT = {k: Rz(k * np.pi / 2) for k in range(4)}    # the 4 rotations of an object's axes about its vertical axis
+
+
+def relabel(preds, flip):
+    """Same points in the camera, object axes rotated by flip[f] x 90 deg: M -> M R^T, points -> points R^T."""
+    return {f: replace(p, M=p.M @ ROT[flip[f]].T, points=p.points @ ROT[flip[f]].T) for f, p in preds.items()}
 
 
 def repo_path(p):
