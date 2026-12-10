@@ -243,18 +243,21 @@ the Kraken turntable (same place, light and lens; camera 16.5 m away so the car 
 | | slalom | Kraken turntable | Model 3 |
 |---|---|---|---|
 | centre error | 0.15 -> 0.16 m | 0.05 -> 0.07 m | 0.23 -> 0.07 m |
-| rotation error | 4.4° -> 4.4° | 0.84° -> 0.62° | 6.1° -> 0.8° |
-| size error at the true distance (L / W / H) | -5 / +3 / -8% -> -2 / -1 / 0% | -6 / +4 / -7% -> +1 / -3 / -1% | -8 / +7 / -5% -> -2 / -2 / -2% |
-| reprojection IoU (points: discs; mesh: filled surface) | 0.77 -> 0.80 | 0.88 -> 0.88 | 0.93 -> 0.94 |
-| jump between consecutive frames (median / max) | 0.04 / 0.08 -> 0.04 / 0.07 m | 0.012 / 0.04 -> 0.005 / 0.02 m | 0.03 / 0.13 -> 0.02 / 0.07 m |
+| rotation error | 4.4° -> 4.1° | 0.84° -> 0.69° | 6.1° -> 0.8° |
+| size error at the true distance (L / W / H) | -5 / +3 / -8% -> -3 / -2 / +1% | -6 / +4 / -7% -> +1 / -3 / 0% | -8 / +7 / -5% -> -2 / -2 / -2% |
+| reprojection IoU (points: discs; mesh: filled surface) | 0.77 -> 0.79 | 0.88 -> 0.88 | 0.93 -> 0.94 |
+| jump between consecutive frames (median / max) | 0.04 / 0.08 -> 0.04 / 0.13 m | 0.012 / 0.04 -> 0.005 / 0.02 m | 0.03 / 0.13 -> 0.02 / 0.07 m |
 | realism (held-out frames) | 20.1 -> 20.3 dB | 17.4 -> 17.7 dB | 17.0 -> 20.0 dB |
 
 - A closed surface instead of points: no holes, thin parts (wings, roll bar) kept by a tolerant vote of the frames'
   meshes. Tracking its exact outline and fitting its proportions to the masks fixes the Model 3 (the drifts of the
   heading of `pipeline_points.ipynb`, up to 50°, are gone) and the ~5% short length; the Kraken stays about the same
-  (2 cm worse centre on the turntable).
+  (2 cm worse centre on the turntable, one larger jump between frames on the slalom).
 - Step 4 (one SAM 3D mesh with its own colours, on the poses of step 3) looks the most like a car but is not more
-  accurate: proportions of a single frame, colours without the light of the video (realism 15.2-15.7 dB).
+  accurate: proportions of a single frame, colours without the light of the video (realism 15.1-15.7 dB).
+- Numbers from a run on an Apple Silicon Mac. Steps 2-4 change slightly from one computer to another (a few
+  millimetres, tenths of a degree: the simplification of the triangles is not bit-identical across platforms);
+  `pipeline_points.ipynb` gives the same result everywhere.
 
 **Future work**
 
