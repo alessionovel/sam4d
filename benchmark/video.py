@@ -128,7 +128,7 @@ def render(preds, sequence, usable, path, title="", fps=4, panel_w=480, df=None)
         car = cv2.dilate(gt.mask(f, (cam.height, cam.width)).astype(np.uint8), np.ones((25, 25), np.uint8))
         car = cv2.resize(car, (W2, H2), interpolation=cv2.INTER_NEAREST) > 0
         plate = real.copy(); plate[car] = bg[car]
-        rec = metrics.draw_points(plate, K2, pts, p.rgb)
+        rec = metrics.draw(plate, K2, pts, p)
         _box(rec, K2, _box_corners(R_t, c_t, gt.size_lwh), GREEN, 1)
         _box(rec, K2, _box_corners(R_p, c_p, size_p(f)), ORANGE, 1)
         _arrow(rec, K2, R_t, c_t, gt.size_lwh, GREEN); _arrow(rec, K2, R_p, c_p, size_p(f), ORANGE)
@@ -145,7 +145,7 @@ def render(preds, sequence, usable, path, title="", fps=4, panel_w=480, df=None)
         ga = [[x0g + v, y0g + g[0], target[2]] for v in g] + [[x0g + g[0], y0g + v, target[2]] for v in g]
         gb = [[x0g + v, y0g + g[-1], target[2]] for v in g] + [[x0g + g[-1], y0g + v, target[2]] for v in g]
         _lines(view, Kv, (np.array(ga) - pos) @ R_vw.T, (np.array(gb) - pos) @ R_vw.T, GRID)
-        view = metrics.draw_points(view, Kv, to_v(pts), p.rgb, radius_m=0.03)
+        view = metrics.draw(view, Kv, to_v(pts), p, radius_m=0.03)
         trail_t.append(c_t); trail_p.append(c_p)                         # paths so far (camera frame)
         if len(trail_t) > 1:
             _lines(view, Kv, to_v(np.array(trail_t[:-1])), to_v(np.array(trail_t[1:])), GREEN, 2)

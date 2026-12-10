@@ -2,7 +2,9 @@
 
 A method's output is read in the format sam3d.ipynb writes for SAM 3D: one file per frame,
 `frame_NNNNNN.npz`, with the object's pose (`quat_wxyz`, `translation`, `scale`, PyTorch3D camera axes), its points
-in its own axes (`xyz_local`), their colours (`rgb`) and the mask it was given (`mask`, packed).
+in its own axes (`xyz_local`), their colours (`rgb`) and the mask it was given (`mask`, packed). A method that
+outputs a surface also stores its triangles (`faces`, indices into `xyz_local`): then the outline, the realism and
+the videos draw the filled triangles instead of a disc per point.
 
 The per-frame 3D, 2D and temporal metrics are those of the previous baseline notebook, unchanged (checked: same numbers). Added:
 - `L/W/H at true distance`: the size rescaled as if the object were at its true distance (separates the size error
@@ -38,6 +40,7 @@ class Prediction:
     scale: float         # object scale (sets the size of the discs drawn for its silhouette)
     rgb: np.ndarray      # point colours in [0, 1]
     mask: np.ndarray     # the mask the method was given
+    faces: np.ndarray = None   # optional (n, 3) triangles over the points: the object is a surface, drawn filled
 
 
 def load_reconstructions(folder):
@@ -50,7 +53,8 @@ def load_reconstructions(folder):
         rgb = d["rgb"].astype(float)
         out[int(p.stem.split("_")[1])] = Prediction(
             M=FLIP @ data._quat_to_R(*d["quat_wxyz"]).T, points=s * d["xyz_local"].astype(float),
-            t=FLIP @ d["translation"], scale=s, rgb=rgb / 255 if rgb.max() > 1 else rgb, mask=mask)
+            t=FLIP @ d["translation"], scale=s, rgb=rgb / 255 if rgb.max() > 1 else rgb, mask=mask,
+            faces=d["faces"].astype(np.int64) if "faces" in d.files else None)
     return out
 
 
@@ -91,6 +95,36 @@ def silhouette(pts_cam, scale, depth, cam):
                 sil[v[ok], u[ok]] = 1
     k = np.ones((2 * r + 1, 2 * r + 1), np.uint8)
     return cv2.erode(cv2.dilate(sil, k), k).astype(bool)
+
+
+def _faces_in_front(uv, faces, z):
+    """Triangles in front of the camera and their projections (uv). All of them are kept: the meshes are not closed
+    and their winding is not known, so facing the camera cannot be told reliably; drawing far ones first (draw_mesh)
+    and filling every one (mesh_silhouette) give the right picture anyway."""
+    faces = faces[(z[faces] > 0.01).all(1)]
+    return faces, uv[faces]
+
+
+def _project_K(pts_cam, K):
+    z = np.where(pts_cam[:, 2] > 0.01, pts_cam[:, 2], 0.01)
+    return pts_cam[:, :2] / z[:, None] * [K[0, 0], K[1, 1]] + [K[0, 2], K[1, 2]]
+
+
+def mesh_silhouette(pts_cam, faces, K, width, height):
+    """Silhouette of a surface (camera frame): every triangle filled. One triangle at a time:
+    cv2.fillPoly with many polygons uses an even-odd rule, so overlapping triangles would cancel out."""
+    _, T = _faces_in_front(_project_K(pts_cam, K), faces, pts_cam[:, 2])
+    sil = np.zeros((height, width), np.uint8)
+    for t in np.round(T * 8).astype(np.int32):            # 3 bits of sub-pixel precision
+        cv2.fillConvexPoly(sil, t, 1, lineType=cv2.LINE_8, shift=3)
+    return sil.astype(bool)
+
+
+def outline(p, pts_cam, depth, cam):
+    """The silhouette of a prediction with a camera: filled triangles if it has faces, else discs (`silhouette`)."""
+    if p.faces is None:
+        return silhouette(pts_cam, p.scale, depth, cam)
+    return mesh_silhouette(pts_cam, p.faces, cam.K, cam.width, cam.height)
 
 
 def compare(a, b):
@@ -134,7 +168,7 @@ def per_frame(preds, gt, cam, frames, C=None):
         k = np.linalg.norm(c_true) / np.linalg.norm(c_pred)    # size as if at the true distance
         box, size = size, object_size(pts * k) / k              # former 1-99% box; size on the occupied voxels
         pts_cam = (pts - c_obj) @ R_pred.T + c_pred
-        rep = silhouette(pts_cam, p.scale, c_pred[2], cam)
+        rep = outline(p, pts_cam, c_pred[2], cam)
         true_m = gt.mask(f, (cam.height, cam.width))
         # focal length the method implicitly used: the one that makes its points span the mask it was given
         ys, xs = np.where(p.mask); q = pts_cam[pts_cam[:, 2] > 0.01]; xn, yn = q[:, 0] / q[:, 2], q[:, 1] / q[:, 2]
@@ -148,7 +182,7 @@ def per_frame(preds, gt, cam, frames, C=None):
                "L_true_dist_m": k * size[0], "W_true_dist_m": k * size[1], "H_true_dist_m": k * size[2],
                "L_box_true_dist_m": k * box[0], "W_box_true_dist_m": k * box[1], "H_box_true_dist_m": k * box[2],
                "dist_ratio": k, "focal_ratio": f_eff / cam.K[0, 0],
-               "reproj_iou_own_focal": compare(silhouette(pts_cam, p.scale, c_pred[2], own), true_m)[0]}
+               "reproj_iou_own_focal": compare(outline(p, pts_cam, c_pred[2], own), true_m)[0]}
         for name, (a, b) in {"sam3_vs_true": (p.mask, true_m), "reproj_vs_true": (rep, true_m), "reproj_vs_sam3": (rep, p.mask)}.items():
             row[f"{name}_iou"], row[f"{name}_precision"], row[f"{name}_recall"] = compare(a, b)
         row["_R_pred"], row["_c_pred"], row["_R_true"], row["_c_true"] = R_pred, c_pred, R_true, c_true
@@ -250,6 +284,24 @@ def draw_points(img, K, pts_cam, rgb, radius_m=0.025):
     return out.reshape(H, W, 3)
 
 
+def draw_mesh(img, K, pts_cam, faces, rgb):
+    """Draw a surface (camera frame) with the painter's algorithm: far triangles first, each with the mean colour of
+    its three points."""
+    faces, T = _faces_in_front(_project_K(pts_cam, K), faces, pts_cam[:, 2])
+    col = (np.clip(rgb[faces].mean(1), 0, 1) * 255).astype(np.uint8)
+    T = np.round(T * 8).astype(np.int32); out = img.copy()
+    for i in np.argsort(-pts_cam[faces, 2].mean(1)):
+        cv2.fillConvexPoly(out, T[i], tuple(int(c) for c in col[i]), lineType=cv2.LINE_8, shift=3)
+    return out
+
+
+def draw(img, K, pts_cam, p, radius_m=0.025):
+    """Draw a prediction (its points already in the camera frame): filled triangles if it has faces, else discs."""
+    if p.faces is None:
+        return draw_points(img, K, pts_cam, p.rgb, radius_m)
+    return draw_mesh(img, K, pts_cam, p.faces, p.rgb)
+
+
 def realism(preds, gt, cam, sequence, usable, scale=2):
     """PSNR (dB) of the reconstruction drawn into the empty background vs the real frame, in a box around the car
     (true mask + 20 px), at 1/scale resolution, median over the held-out frames."""
@@ -263,7 +315,7 @@ def realism(preds, gt, cam, sequence, usable, scale=2):
         car = cv2.dilate(gt.mask(f, (cam.height, cam.width)).astype(np.uint8), np.ones((25, 25), np.uint8))
         car = cv2.resize(car, (W, H), interpolation=cv2.INTER_NEAREST) > 0
         plate = real.copy(); plate[car] = bg[car]                         # the real frame with the car removed
-        img = draw_points(plate, K, pts, p.rgb)
+        img = draw(plate, K, pts, p)
         ys, xs = np.where(cv2.resize(gt.mask(f, (cam.height, cam.width)).astype(np.uint8), (W, H)) > 0)
         y0, y1, x0, x1 = max(0, ys.min() - 20), ys.max() + 20, max(0, xs.min() - 20), xs.max() + 20
         d = img[y0:y1, x0:x1].astype(float) - real[y0:y1, x0:x1]

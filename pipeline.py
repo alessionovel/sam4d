@@ -314,5 +314,6 @@ def save_track(folder, track, preds):
         np.savez_compressed(out / f"frame_{f:06d}.npz", frame=f, track=track,
                             quat_wxyz=quat_wxyz(R_q).astype(np.float32), translation=(metrics.FLIP @ p.t).astype(np.float32),
                             scale=np.full(3, p.scale, np.float32), xyz_local=(p.points / p.scale).astype(np.float32),
-                            rgb=p.rgb.astype(np.float16), mask=np.packbits(p.mask), mask_shape=np.array(p.mask.shape))
+                            rgb=p.rgb.astype(np.float16), mask=np.packbits(p.mask), mask_shape=np.array(p.mask.shape),
+                            **({} if p.faces is None else {"faces": p.faces.astype(np.int32)}))
     return out

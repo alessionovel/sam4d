@@ -35,6 +35,7 @@ The format `sam3d.ipynb` writes for SAM 3D: one folder per object (`track_TTT/`)
 | `xyz_local` | points of the object in its own axes (any axes: they are aligned to the true ones by the benchmark) |
 | `rgb` | colour of each point, 0-1 or 0-255 |
 | `mask`, `mask_shape` | the mask the method was given (`np.packbits`) |
+| `faces` (optional) | triangles over the points, `(n, 3)` indices into `xyz_local`: the object is a surface. The outline (`reproj IoU`), the realism and the videos then draw the filled triangles (far ones first, each with the mean colour of its 3 points) instead of a disc per point; the other metrics use the points (the vertices) as usual |
 
 ## Metrics
 
