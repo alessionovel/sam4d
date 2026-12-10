@@ -43,7 +43,7 @@ Not tracked (downloaded or generated locally): `input_video.mp4`, `sam3_output/`
 | Notebooks and docs | this repository | normal commits on `main` |
 | SAM 3D Objects code | `sam-3d-objects/` | git submodule pinned to `f91db41` (facebookresearch/sam-3d-objects), the version the notebooks were tested with |
 | Model weights | Hugging Face (gated) | downloaded locally, never committed (see [docs/SETUP.md](docs/SETUP.md)) |
-| Input video + both notebooks' outputs | GitHub Releases | one release per experiment, tagged on the commit that produced it |
+| Input video + the notebooks' outputs | GitHub Releases | one release per experiment, tagged on the commit that produced it |
 
 The release workflow and how to update the submodule are described in [docs/RELEASING.md](docs/RELEASING.md).
 
@@ -122,7 +122,7 @@ cp input_video.mp4 ..
 cd ..
 ```
 
-The zips already contain their top-level folder (`sam3_output/`, `sequences/<name>/`, `eval_output/...`), so they land in the right place. Keep or delete `release/` afterwards. `baseline.ipynb` and `pipeline_points.ipynb` can then be run directly.
+The zips already contain their top-level folder (`sam3_output/`, `sequences/<name>/`, `eval_output/...`), so they land in the right place. Keep or delete `release/` afterwards. `baseline.ipynb`, `pipeline_points.ipynb` and then `pipeline_mesh.ipynb` can then be run directly.
 
 Releases up to v0.2.x were made before the current layout: their SAM 3D runs are in `eval_output/<sequence>_sam3*` and `eval_output/<sequence>_gt_*` folders of the former `evaluate.ipynb` (the `_gt_` ones used the true masks as input), they also contain the output of the former single-frame `sam3d.ipynb` (`sam3d_output.zip`) and preview videos, and `lap_01_slalom`'s `camera.json` has no `ground_z`. From v0.3.0 those assets are replaced by the ones above. `lap_02_circle` has not been run with the current notebooks yet (it needs `sam3.ipynb` and `sam3d.ipynb` on a GPU): the results below are on `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable` only.
 
@@ -142,7 +142,7 @@ SAM 3D officially requires 32 GB of VRAM, but it runs on 24 GB as long as about 
 ## Known limitations
 
 - SAM 3D is a single-image model: `sam3d.ipynb` reconstructs each object in each frame from that view alone, with no fusion across frames (that is what methods built on top of it address).
-- The methods and the benchmark work on points (the centres of SAM 3D's Gaussians), not on the full Gaussian splats, so reconstructions are drawn as dots, with gaps. The runs in `eval_output/` and in the releases have no `.ply` files (made with `SAVE_PLY = False`). The meshes in `*_sam3d_meshes.zip` are SAM 3D's raw per-frame meshes: no method or benchmark uses them yet.
+- The methods work on points (the centres of SAM 3D's Gaussians) or, in `pipeline_mesh.ipynb`, on SAM 3D's meshes, not on the full Gaussian splats: `pipeline_points.ipynb` draws its car as dots, with gaps. The runs in `eval_output/` and in the releases have no `.ply` files (made with `SAVE_PLY = False`). `pipeline_mesh.ipynb` needs SAM 3D's meshes (`SAVE_MESH = True`, or `*_sam3d_meshes.zip`), released for `lap_01_slalom`, `lap_03_turntable` and `lap_04_model3_turntable`.
 - Small, distant or occluded objects give poor reconstructions. The `low` SAM 3 preset (640 px) hurts quality noticeably.
 - SAM 3 memory still grows slowly with video length (~20 MB per frame), so clips much longer than 300 frames may need a lower preset.
 
@@ -152,6 +152,11 @@ See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for problems found during
 
 What changed, and what was learnt with code that no longer exists (it is in the git history and in the releases up to
 v0.2.x).
+
+**Changes (December 2026)**
+- `smooth_template.ipynb` was renamed `pipeline_points.ipynb` (its results are now in `eval_output/<sequence>_points_known/`), and the code it shares with `pipeline_mesh.ipynb` moved to `pipeline.py`. Results unchanged, bit for bit.
+- The benchmark scores and draws surfaces too: a result may store its triangles (`faces`), and then the outline, the realism and the videos draw them filled.
+- `pipeline_mesh.ipynb` was added: one surface car from SAM 3D's per-frame meshes, on top of `pipeline_points.ipynb` (results below).
 
 **Changes (November 2026)**
 - `evaluate.ipynb` (SAM 3D per frame + metrics) was split: reconstruction in `sam3d.ipynb`, scoring in `benchmark/`.

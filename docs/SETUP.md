@@ -109,7 +109,7 @@ Check (inside the activated env, from `sam-3d-objects/`):
 python -c "import sys; sys.path[:0]=['notebook','.']; from inference import Inference; print('ok')"
 ```
 
-## 3. `sam4d` (benchmark, baseline.ipynb)
+## 3. `sam4d` (benchmark, baseline.ipynb, pipeline_points.ipynb, pipeline_mesh.ipynb)
 
 The benchmark and the notebooks that only score or post-process results need no GPU and no PyTorch: a small
 environment that runs on a laptop, macOS (Apple Silicon) included. It is a named environment (`sam4d`), from

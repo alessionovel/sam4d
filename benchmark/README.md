@@ -120,4 +120,5 @@ notebooks save the videos without embedding them, to keep the notebooks small. O
 
 Green: the true box of the car, its front (arrow) and its path; orange: the predicted ones, with the centre, size
 and axes the metrics use. Like the realism score, the videos use the ground truth (empty background, boxes): they
-are for evaluation only. `baseline.ipynb` and `pipeline_points.ipynb` save them in `eval_output/videos/`.
+are for evaluation only. `baseline.ipynb`, `pipeline_points.ipynb` and `pipeline_mesh.ipynb` save them in
+`eval_output/videos/`.
