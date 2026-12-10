@@ -21,6 +21,7 @@ On simulated sequences with known ground truth, the benchmark (`benchmark/`) mea
 ├── environment.yml        # Laptop environment "sam4d" for the benchmark and the analysis notebooks (no GPU)
 ├── baseline.ipynb         # Scores the raw SAM 3 + SAM 3D results with the benchmark (the reference numbers)
 ├── pipeline_points.ipynb  # Step 3: one consistent model per car, tracked on the ground, scored step by step
+├── pipeline.py            # Code shared by the pipeline notebooks (inputs, ground tracker, smoothing, colours, saving, scoring)
 ├── sam-3d-objects/        # git submodule: Meta's SAM 3D Objects code, pinned (see below)
 ├── docs/
 │   ├── SETUP.md           # Environment setup (sam3, sam3d, benchmark)
