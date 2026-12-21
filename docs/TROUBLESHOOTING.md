@@ -8,6 +8,10 @@ Problems found while setting up and running the notebooks, each with its symptom
 - [sam3d.ipynb](#sam3dipynb)
   - [KeyError: 'CONDA_PREFIX' when importing inference](#keyerror-conda_prefix-when-importing-inference)
   - [High VRAM usage during reconstruction](#high-vram-usage-during-reconstruction)
+- [Pipelines and tools](#pipelines-and-tools)
+  - [AssertionError in save_track (pipeline_points / pipeline_mesh)](#assertionerror-in-save_track-pipeline_points--pipeline_mesh)
+  - [pipeline_mesh.ipynb takes hours with several cars](#pipeline_meshipynb-takes-hours-with-several-cars)
+  - [twin_video.py hangs on a video file](#twin_videopy-hangs-on-a-video-file)
 - [Environment setup](#environment-setup)
   - [Read-only shared conda package cache](#read-only-shared-conda-package-cache)
   - [conda env create blocked by Anaconda Terms of Service](#conda-env-create-blocked-by-anaconda-terms-of-service)
@@ -91,6 +95,44 @@ Calling `torch.cuda.empty_cache()` between objects wouldn't lower the peak, and 
 **Change in the notebook:** Cell 5 frees the model and the cache after the last object, so the GPU is released for the rest of the notebook. Re-run Cell 4 before reconstructing again.
 
 ---
+
+## Pipelines and tools
+
+### AssertionError in save_track (pipeline_points / pipeline_mesh)
+
+**Status:** fixed in `pipeline.py` (December 2026).
+
+**Symptom:** the save cell of `pipeline_points.ipynb` stops with a bare `AssertionError` at
+`assert np.allclose(data._quat_to_R(*quat_wxyz(R_q)), R_q, atol=1e-6)` in `save_track`.
+
+**Cause:** the former `quat_wxyz` took the signs of the quaternion from the off-diagonal differences of the rotation
+matrix. For an exact 180° rotation those differences are zero, and a `-0.0` was read as negative, giving a quaternion
+of another rotation. It never happened on the simulated sequences; on the example video, cars driving straight at the
+camera produce exactly that rotation.
+
+**Fix:** `quat_wxyz` uses SciPy's conversion (`Rotation.from_matrix(R).as_quat()`), which gives the same quaternion
+wherever the former one worked.
+
+### pipeline_mesh.ipynb takes hours with several cars
+
+**Symptom:** one CPU core at 100%, no output for a long time (four cars of the example video: 1 h 50 min).
+
+**Cause:** the notebook fits the cars one after another, in one process, and its silhouette fits are single-threaded
+(each candidate pose draws the surface with OpenCV, triangle by triangle).
+
+**Fix:** the cars are independent. Run one copy of the notebook per car, with `TRACKS = [id]` in its settings cell, in
+parallel: the results are the same, in the time of one car (~15-30 min).
+
+### twin_video.py hangs on a video file
+
+**Status:** fixed in `tools/twin_video.py` (December 2026).
+
+**Symptom:** with a video file (`input_video.mp4`, not a folder of frames) the rendering workers sit at 0% CPU forever.
+
+**Cause:** the video was opened once (`cv2.VideoCapture`) before the worker processes were forked; a video decoder does
+not survive `fork()`.
+
+**Fix:** each worker opens its own reader (`frames()` in `twin_video.py`). Folders of frames were never affected.
 
 ## Environment setup
 

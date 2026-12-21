@@ -67,6 +67,12 @@ Update the table above in the same commit.
 | `benchmark_results.zip` | the tables and videos of `baseline.ipynb`, `pipeline_points.ipynb` and `pipeline_mesh.ipynb` (extracts to `eval_output/benchmark_results/` and `eval_output/videos/`) |
 | `<sequence>_eval_output.zip` | releases up to v0.2.x: runs of the former `evaluate.ipynb` (extract to `eval_output/<sequence>_*/`) |
 | `<sequence>_*.mp4`, `.gif` | releases up to v0.2.x: preview videos of those runs (from v0.3.0 the videos are in `benchmark_results.zip`) |
+| `input_video_camera.zip` | the example video's calibration estimated by `tools/calibrate_from_video.py` (extracts to `eval_output/input_video_camera/`) |
+| `input_video_sam3d.zip` | `sam3d.ipynb` on the example video with that camera, `.npz` files only (extracts to `eval_output/input_video_sam3d_known/`) |
+| `input_video_sam3d_meshes.zip` | the same run with SAM 3D's meshes (extracts to `eval_output/meshes/input_video_sam3d_known/`, where `pipeline_mesh.ipynb` reads them) |
+| `input_video_points.zip`, `input_video_mesh.zip` | `pipeline_points.ipynb` and `pipeline_mesh.ipynb` on that run (extract to `eval_output/input_video_points_known/`, `_mesh_known/`, `_mesh_nice_known/`) |
+| `twin_videos.zip` | `tools/twin_video.py` videos, `twin_<sequence>.mp4` and `_clean.mp4` (extracts to `eval_output/videos/`) |
+| `mesh_choice.zip` | the tables of the `tools/mesh_choice.py` experiment (extracts to `eval_output/mesh_choice/`) |
 | `SHA256SUMS` | `sha256sum` of every other asset |
 
 Each asset must be under GitHub's 2 GB per-file limit.
