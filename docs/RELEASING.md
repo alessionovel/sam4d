@@ -73,6 +73,9 @@ Update the table above in the same commit.
 | `input_video_points.zip`, `input_video_mesh.zip` | `pipeline_points.ipynb` and `pipeline_mesh.ipynb` on that run (extract to `eval_output/input_video_points_known/`, `_mesh_known/`, `_mesh_nice_known/`) |
 | `twin_videos.zip` | `tools/twin_video.py` videos, `twin_<sequence>.mp4` and `_clean.mp4` (extracts to `eval_output/videos/`) |
 | `mesh_choice.zip` | the tables of the `tools/mesh_choice.py` experiment (extracts to `eval_output/mesh_choice/`) |
+| `blender_intersection_sequence.zip` | the Blender intersection (both cameras, masks, `camera.json`, `gt.csv`; extracts to `blender/out/blender_intersection/`, see `blender/README.md`) |
+| `blender_intersection_sam3_output.zip`, `_sam3d.zip`, `_sam3d_meshes.zip`, `_points.zip`, `_mesh.zip` | the pipeline on its camera A, as for the other sequences |
+| `blender_twin_videos.zip` | the clip and the twin put back into the scene, filmed by both cameras (extracts to `blender/out/`) |
 | `SHA256SUMS` | `sha256sum` of every other asset |
 
 Each asset must be under GitHub's 2 GB per-file limit.

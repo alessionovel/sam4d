@@ -46,6 +46,13 @@ interpolated. On the real video a vehicle appears only while its SAM 3 mask is l
 The step-4 videos are in `twin_videos.zip` of the [latest release](https://github.com/alessionovel/sam4d/releases/latest);
 the step-3 ones are made with `tools/twin_video.py <sequence>_mesh_known`.
 
+**Novel view** (simulated, Blender): a city intersection filmed by two cameras at once. The pipeline sees only camera
+A (left); the reconstructed cars (step 4, set level on their wheels) are put back into the same scene and filmed by
+camera B, which the pipeline never saw (right: real cars, then the twin). Details and numbers:
+[blender/README.md](blender/README.md).
+
+![Blender intersection: input camera, novel camera with the real cars and with the digital twin](docs/media/twin_blender_novel_view.gif)
+
 ## Repository layout
 
 ```
@@ -67,6 +74,7 @@ the step-3 ones are made with `tools/twin_video.py <sequence>_mesh_known`.
 ├── pipeline_mesh.ipynb    # Step 4: the same car as one surface built from SAM 3D's meshes, tracked with its outline
 ├── pipeline.py            # Code shared by the pipeline notebooks (inputs, ground tracker, smoothing, colours, saving, scoring)
 ├── sam-3d-objects/        # git submodule: Meta's SAM 3D Objects code, pinned (see below)
+├── blender/               # Novel-view test: a Blender intersection, the twin put back into it (blender/README.md)
 ├── docs/
 │   ├── SETUP.md           # Environment setup (sam3, sam3d, benchmark)
 │   ├── RELEASING.md       # How submodule updates and data releases are managed

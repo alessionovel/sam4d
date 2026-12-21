@@ -34,6 +34,36 @@ def relabel(preds, flip):
     return {f: replace(p, M=p.M @ ROT[flip[f]].T, points=p.points @ ROT[flip[f]].T) for f, p in preds.items()}
 
 
+def tyre_contacts(V):
+    """The four tyre contacts of an upright car (z up): the mean of the lowest 1% of the points in each quarter of its
+    footprint (front-left, front-right, rear-left, rear-right)."""
+    c = (np.percentile(V[:, :2], 2, 0) + np.percentile(V[:, :2], 98, 0)) / 2; q = V[:, :2] - c; out = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            s = (np.sign(q[:, 0]) == sx) & (np.sign(q[:, 1]) == sy); z = V[s, 2]
+            out.append(V[s][z <= np.percentile(z, 1)].mean(0))
+    return np.array(out)
+
+
+def level_on_wheels(V, iterations=4):
+    """A car shape leans if the "up" it was given is a few degrees off (SAM 3D's object axes, seen from one height
+    only). Rotation R about the centre o of its 1-99% box that makes the plane through its four tyre contacts
+    horizontal (repeated, as the contacts move a little with each rotation): levelled points = (V - o) R^T + o.
+    Rotating about the box centre keeps the car where the tracking puts it. Returns R, o and the angle (deg)."""
+    o = (np.percentile(V, 1, 0) + np.percentile(V, 99, 0)) / 2; R = np.eye(3); W = V
+    for _ in range(iterations):
+        P = tyre_contacts(W)
+        a, b, _ = np.linalg.lstsq(np.c_[P[:, :2], np.ones(4)], P[:, 2], rcond=None)[0]
+        n = np.array([-a, -b, 1.0]); n /= np.linalg.norm(n)            # normal of the contact plane
+        k = np.cross(n, [0, 0, 1.0]); s, c = np.linalg.norm(k), n[2]  # rotation taking n onto z (Rodrigues)
+        if s < 1e-9:
+            break
+        k /= s; Kx = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        Ri = np.eye(3) + s * Kx + (1 - c) * Kx @ Kx
+        W = (W - o) @ Ri.T + o; R = Ri @ R
+    return R, o, float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))
+
+
 def repo_path(p):
     return Path(p) if Path(p).is_absolute() else data.ROOT / p
 
