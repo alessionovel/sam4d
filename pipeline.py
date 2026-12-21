@@ -305,13 +305,12 @@ def photo_colours(preds, video, cam, frames, scale=2):
 
 # ------------------------------------------------------------------------------------------------ saving (sam3d.ipynb format)
 def quat_wxyz(R):
-    """Unit quaternion (w, x, y, z) of a rotation matrix, the inverse of data._quat_to_R."""
-    w = np.sqrt(max(0.0, 1 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
-    x = np.sqrt(max(0.0, 1 + R[0, 0] - R[1, 1] - R[2, 2])) / 2
-    y = np.sqrt(max(0.0, 1 - R[0, 0] + R[1, 1] - R[2, 2])) / 2
-    z = np.sqrt(max(0.0, 1 - R[0, 0] - R[1, 1] + R[2, 2])) / 2
-    x = np.copysign(x, R[2, 1] - R[1, 2]); y = np.copysign(y, R[0, 2] - R[2, 0]); z = np.copysign(z, R[1, 0] - R[0, 1])
-    return np.array([w, x, y, z])
+    """Unit quaternion (w, x, y, z) of a rotation matrix, the inverse of data._quat_to_R. SciPy's conversion: the
+    former sign trick (copysign of the off-diagonal differences) fails near 180 degrees, where those differences
+    vanish (a car driving straight at the camera)."""
+    from scipy.spatial.transform import Rotation
+    x, y, z, w = Rotation.from_matrix(R).as_quat()
+    return np.array([w, x, y, z]) * (1 if w >= 0 else -1)
 
 
 def save_track(folder, track, preds):
