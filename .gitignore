@@ -33,3 +33,6 @@ release/
 *.zip
 *.gif
 SHA256SUMS
+
+# README media (small GIFs of the results) are versioned
+!docs/media/*.gif

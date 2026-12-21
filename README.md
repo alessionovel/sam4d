@@ -11,6 +11,25 @@ video ──> sam3.ipynb ────────> sam3d.ipynb ─────�
 
 On simulated sequences with known ground truth, the benchmark (`benchmark/`) measures position, orientation, size, consistency over time and appearance: see [docs/EVALUATION.md](docs/EVALUATION.md).
 
+## Results at a glance
+
+Original video on top, digital twin below: `pipeline_mesh.ipynb`'s result (one SAM 3D mesh per vehicle, on the tracked
+poses) drawn with the same camera into the scene without the vehicles (`tools/twin_video.py`, full videos in
+`twin_videos.zip` of the [latest release](https://github.com/alessionovel/sam4d/releases/latest)).
+
+| Real traffic video, camera estimated from the video | Kraken slalom (simulated) |
+|---|---|
+| ![real traffic video and its digital twin](docs/media/twin_input_video.gif) | ![Kraken slalom and its digital twin](docs/media/twin_lap_01_slalom.gif) |
+| 5 s, four vehicles (tracks 6, 7, 8, 10) | the car driving through the cones |
+
+| Tesla Model 3 turntable (simulated) | Kraken turntable (simulated) |
+|---|---|
+| ![Model 3 turntable and its digital twin](docs/media/twin_lap_04_model3_turntable.gif) | ![Kraken turntable and its digital twin](docs/media/twin_lap_03_turntable.gif) |
+| one full turn, 3x speed | one full turn, 3x speed |
+
+Between reconstructed frames (one in ten on the simulated sequences, about one in two on the real video) the poses are
+interpolated. On the real video a vehicle appears only while its SAM 3 mask is large enough and not cut by the border.
+
 ## Repository layout
 
 ```
