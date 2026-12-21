@@ -42,6 +42,7 @@ interpolated. On the real video a vehicle appears only while its SAM 3 mask is l
 │   ├── mesh_clip.py           # preview video of the per-frame meshes
 │   ├── calibrate_from_video.py# approximate camera calibration of a real video (no ground truth, no target)
 │   ├── twin_video.py          # digital-twin video: original on top, reconstruction below
+│   ├── appearance_scores.py   # [benchmark] PSNR, SSIM and LPIPS of every method on the held-out frames
 │   └── mesh_choice*.py        # experiment: how step 4 of pipeline_mesh should choose its single mesh
 ├── environment.yml        # Laptop environment "sam4d" for the benchmark and the analysis notebooks (no GPU)
 ├── baseline.ipynb         # Scores the raw SAM 3 + SAM 3D results with the benchmark (the reference numbers)
@@ -319,6 +320,20 @@ the Kraken turntable (same place, light and lens; camera 16.5 m away so the car 
 - Numbers from a run on an Apple Silicon Mac. Steps 2-4 change slightly from one computer to another (a few
   millimetres, tenths of a degree: the simplification of the triangles is not bit-identical across platforms);
   `pipeline_points.ipynb` gives the same result everywhere.
+
+**Appearance with three judges** (December 2026, `tools/appearance_scores.py`, `appearance_tables.csv` in
+`benchmark_results.zip`). Held-out frames as for the realism; PSNR / SSIM / LPIPS (LPIPS: lower is better):
+
+| | slalom | Kraken turntable | Model 3 |
+|---|---|---|---|
+| SAM 3D per frame, `known` | 15.9 / 0.59 / 0.38 | 13.8 / 0.51 / 0.41 | 13.6 / 0.44 / 0.52 |
+| `pipeline_points` | 20.1 / 0.69 / 0.35 | 17.4 / 0.62 / 0.34 | 17.0 / 0.52 / 0.48 |
+| `pipeline_mesh` step 3 | 20.3 / 0.71 / 0.32 | 17.7 / 0.63 / 0.32 | 20.0 / 0.68 / 0.35 |
+| `pipeline_mesh` step 4 (one SAM 3D mesh) | 15.6 / 0.63 / 0.33 | 15.1 / 0.58 / 0.34 | 15.6 / 0.57 / 0.37 |
+
+- The three judges agree that step 3 is the best on every sequence and that the fusion improves on SAM 3D per frame.
+- They disagree on step 4: PSNR rates it below `pipeline_points`, LPIPS above it on all three sequences (0.328 vs
+  0.351, 0.337 vs 0.341, 0.370 vs 0.484), which matches how it looks.
 
 **A real video with an estimated camera** (December 2026, release v0.7.0). 5 s of the example video (frames 100-222,
 SAM 3 at 12.5 fps), the four vehicles large enough to reconstruct (SAM 3 tracks 6, 7, 8, 10: 44, 38, 41 and 31 usable

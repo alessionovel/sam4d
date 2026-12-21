@@ -101,6 +101,12 @@ around the car, at 1/2 resolution, median over the **held-out frames** (`data.he
 frame, the 2nd, 4th, ...). A method may take colours only from the other usable frames. A per-frame method such as
 SAM 3D colours each frame from the frame itself, so the comparison is conservative for methods that follow the rule.
 
+PSNR measures pixel differences and rewards average colours. Two more judges, on exactly the same images (same
+held-out frames, same drawing, same box), are computed by `tools/appearance_scores.py` (it needs PyTorch and `lpips`
+besides the `sam4d` environment): **SSIM** (structural similarity, higher is better) and **LPIPS** (a learned perceptual
+distance, AlexNet, lower is better, closer to human judgement). The table is
+`eval_output/benchmark_results/appearance_tables.csv`; its PSNR column reproduces the realism above.
+
 ## Known limits
 
 - One car per sequence and no occlusion: the code reads SAM 3 track IDs, but only single-car accuracy can be measured.
