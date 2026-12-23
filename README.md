@@ -11,6 +11,8 @@ video ──> sam3.ipynb ────────> sam3d.ipynb ─────�
 
 On simulated sequences with known ground truth, the benchmark (`benchmark/`) measures position, orientation, size, consistency over time and appearance: see [docs/EVALUATION.md](docs/EVALUATION.md).
 
+**Report:** the method, the experiments and all the results are written up in [report/neurips_2026.pdf](report/neurips_2026.pdf) (sources in [report/](report/)).
+
 ## Results at a glance
 
 Each GIF shows three panels side by side, all from the same camera:
