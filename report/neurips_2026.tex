@@ -1,0 +1,514 @@
+\documentclass{article}
+
+% Usa [preprint] per mostrare i nomi degli autori e togliere la dicitura anonima
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % images
+\usepackage{amsmath}        % math equations
+\usepackage{multirow}       % tables
+\usepackage{tikz}           % pipeline diagram
+\usetikzlibrary{arrows.meta, positioning}
+\usepackage[most]{tcolorbox}
+
+% ------------------------------------------------------------------
+% boxes at once with \renewenvironment{draft}{}{}.
+\newtcolorbox{draft}{breakable, enhanced, colback=orange!7, colframe=orange!65!black, boxrule=0.5pt, arc=1.5pt,
+  left=4pt, right=4pt, top=3pt, bottom=3pt, before skip=6pt, after skip=6pt,
+  overlay={\node[anchor=north east, font=\tiny\sffamily, text=orange!65!black, inner sep=2pt]
+           at (frame.north east) {DRAFT};}}
+% ------------------------------------------------------------------
+
+\makeatletter
+\renewcommand{\@noticestring}{}
+\makeatother
+
+\title{SAM 4D: Combining SAM 3 and SAM 3D to reconstruct three dimensional scenes from videos}
+
+% Duplica il blocco \And se siete in 3 o 4 persone
+\author{
+  Alessio Novel \\
+  University of Trento \\
+  \texttt{alessio.novel@studenti.unitn.it} \\
+  \And
+  Nizar Nadif \\
+  University of Trento \\
+  \texttt{nizar.nadif@studenti.unitn.it} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+% Riassunto conciso del lavoro (circa 150-250 parole): definisci il problema affrontato, il metodo o l'approccio proposto, il setup sperimentale (o il perimetro della literature review) e i risultati/conclusioni principali.
+The goal of the SAM family of models is to identify and mask objects in images and videos. The latest model, SAM 3D, is able to reconstruct 3D objects from an image. The next natural step would be a model which is able to reconstruct 3D objects from videos, obtaining a full 3D reconstruction of a scene. Here, since we don't have the data, the resources and the knowledge to train a foundation model of this type from scratch, we develop a pipeline that is able to reconstruct 3D scenes from videos, using the power of SAM 3 and SAM 3D. Of course, this won't compete with the actual model META will probably release, but it is something that can be used now without retraining anything. Our pipeline uses SAM 3 to track objects and create masks, then applies SAM 3D to each frame of those masks, and processes the different 3D objects reconstructed for each frame in order to have a more reliable and smooth 3D scene reconstruction.
+The code, the data and all the results are available at \url{https://github.com/alessionovel/sam4d}~\citep{sam4dcode}.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+% Contesto generale, gap nella letteratura, formulazione del problema e lista dei contributi (3-4 punti concreti).
+% Descrivi qui il contesto di ricerca, i limiti degli approcci attuali e l'obiettivo principale del vostro studio.
+
+Being able to reconstruct objects and scenes in 3D is fundamental for realistic simulation, scalable data generation, and real-world applications ranging from robotics to augmented reality. Given the many uses that these reconstructions can have, it is important to have tools that can be applied in each scenario, what is called a foundation model.
+
+There exist a variety of models that aim to reconstruct 3D objects and scenes, but they are built for specific settings, like using a multi-view video, using a video from a non-static camera, or giving the reconstruction only for each frame, without a temporal coherence.
+
+We identified two main categories of objects that can be reconstructed with a method like ours: rigid-body objects and non-rigid-body objects. The difference lies in the fact that a rigid body doesn't change its internal distances from one frame to another, while a non-rigid body can (e.g., the position of a person's arm with respect to their body).
+
+This pipeline focuses on rigid objects only (like vehicles), so we assume that the object won't change its internal distances from one frame to another, but only its position with respect to other objects and the rest of the scene. This is exactly what the pipeline aims for: obtaining smooth transitions and coherence among frames, which would not be possible if the object itself changed.
+
+Since there is no dataset available for this task, we synthesized simulated 3D scenes and extracted fixed camera views from them, so that we can apply our pipeline and evaluate it on a ground truth. Obviously, the pipeline never sees the ground truth, which is used solely in the evaluation phase.
+
+%Our main contributions are summarized as follows:
+%\begin{itemize}
+%    \item Contributo 1 (es. metodologico o di analisi).
+%    \item Contributo 2 (es. sperimentale o di benchmark).
+%    \item Contributo 3 (es. pratico o applicativo).
+%\end{itemize}
+
+Our main contributions are summarized as follows:
+\begin{itemize}
+    \item Make use of the pretrained, state-of-the-art SAM 3 and SAM 3D models by META.
+    \item Take the 3D objects output by SAM 3D (which change in shape, dimensions and direction), compute the best 3D model, and then make a smooth and reliable reconstruction of the movements of that object.
+    \item Set a benchmark on which the pipeline can be evaluated (against the ``plain'' output of SAM 3D).
+    \item Test it on the specific scenario of car traffic.
+\end{itemize}
+
+In one sentence: develop a pipeline that can reconstruct a 3D scene starting from a single video recorded by a static camera.
+
+\section{Related Works}
+\label{sec:related}
+% Organizza la sezione per temi (es. approcci supervisionati vs self-supervised, domini applicativi) e non come un semplice elenco di paper.
+%Confronta il vostro lavoro con la letteratura esistente, evidenziando esplicitamente come vi differenziate.
+
+SAM 3 and SAM 3D are the latest models published by META. SAM 3~\citep{carion2026sam3segmentconcepts} is able to track objects in a video, where the objects to track can be prompted in various ways (points, text, etc.), and outputs a mask for each object over the video. \cite{sam3dteam2026sam3d3dfyimages} reconstructs full 3D objects from a single image, but it is not able to deal with videos (it gives a different 3D reconstruction in each frame for the same tracked object).
+
+\cite{7780814} developed SfM (Structure-from-Motion), which is a model able to reconstruct a 3D scene, but it relies on a dynamic camera view, leveraging different views of the same object.
+
+\cite{li2022neural3dvideosynthesis} developed DyNeRF (Dynamic Neural Radiance Field), which is able to reconstruct 3D scenes from videos, but it requires several static cameras with different points of view of the same scene.
+
+Our work aims to address a specific scenario which none of these models can solve: reconstructing a 3D scene from a single video recorded by a single static camera.
+
+\section{Method}
+\label{sec:method}
+% Panoramica ad alto livello (consigliata una figura dello schema), definizione formale del task (input, output, notazione) e spiegazione dei singoli componenti.
+  SAM 3 takes a video as input, follows each vehicle through it, and returns a masklet (a mask per frame). This masklet is then passed to SAM 3D, with the original video, which turns every image $\times$ mask into a 3D reconstruction of the vehicle, including its hidden side. Applied frame by frame, the latter model treats every input as a new and unrelated one, as it does not have any concept of time within its structure. So, the same vehicle's reconstruction comes out different in size, shape and position in every frame. Our method rests on two facts previously stated about vehicles: they are \textit{rigid}, so their shape is the same in every frame, and they \textit{rest on the ground}, whose position is given by the camera calibration. Hence (Figure~\ref{fig:pipeline}): (i) we replace SAM 3D's depth estimate with one rescaled to the known camera and ground plane (an information easily retrieved in a real scenario), so the vehicle comes out at its true distance and size; (ii) we \textit{merge} the reconstructions of all frames into one single model per vehicle; (iii) we re-estimate the pose of the model with three variables (position, heading and scale) in every frame, chosen so that it matches the SAM 3 mask\footnote{We fit the model in the masklet.}. We do this first with the point cloud, which gives an accurate representation, as it does not have to take into account the shape, and then with the mesh, which gives the shape and proportions of the vehicle.
+
+\subsection{Problem Formulation}
+\label{sec:problem}
+%Definisci formalmente lo spazio di input, di output e le assunzioni principali.
+
+\paragraph{Input} a video $\{I_t\}_{t=1}^{T}$ from one static camera, a text prompt (e.g.\ \texttt{"car"}), and the camera calibration: intrinsics $K$, camera pose in a world frame with $z$ up, and ground height $z_g$ (Section~\ref{sec:unknown-camera} estimates it when unknown). 
+\paragraph{Output} for every object $i$, \emph{one} 3D model $\mathcal{M}_i$ (coloured points or a surface), \emph{one} scale $s_i$, and a pose $(R_{i,t}, \mathbf{p}_{i,t})$ in every frame where it is visible; drawing $s_i\mathcal{M}_i$ with these poses and the camera reproduces the scene (its digital twin). The camera is static, and the pipeline never sees the ground truth.
+
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[font=\scriptsize, node distance=2.6mm,
+      box/.style={draw, rounded corners=2pt, align=center, minimum height=10mm, text width=15.5mm, fill=gray!8},
+      arr/.style={-{Stealth[length=2mm]}, thick}]
+    \node[box, fill=white] (v) {video\\+ text prompt\\+ calibration};
+    \node[box, right=of v] (s3) {\textbf{SAM 3}\\masks + track IDs};
+    \node[box, right=of s3] (s3d) {\textbf{SAM 3D}\\one 3D object per\\frame and track};
+    \node[box, right=of s3d] (pp) {\textbf{points}\\one model per object,\\tracked on the ground};
+    \node[box, right=of pp] (pm) {\textbf{mesh}\\one surface per object,\\tracked by its outline};
+    \node[box, fill=white, right=of pm] (tw) {digital twin\\of the scene};
+    \draw[arr] (v) -- (s3); \draw[arr] (s3) -- (s3d); \draw[arr] (s3d) -- (pp); \draw[arr] (pp) -- (pm); \draw[arr] (pm) -- (tw);
+  \end{tikzpicture}
+  \caption{The pipeline. SAM 3 and SAM 3D are used as released, without training; the two fusion stages (\texttt{pipeline\_points}, \texttt{pipeline\_mesh}) turn the per-frame reconstructions into one consistent object per track.}
+  \label{fig:pipeline}
+\end{figure}
+
+
+\subsection{Per-frame Reconstruction}
+\label{sec:per-frame}
+%Descrivi passo dopo passo l'architettura, la strategia di training/adaptation o la metodologia di analisi adottata.
+In the setup, SAM 3 gives a masklet per object, at 3 fps, given our prompt; a frame is not used if the mask in it either covers less than 0.5\% of the image or touches its border. SAM 3D then reconstructs each remaining (track, frame) pair on its own: 3D Gaussians and a mesh. The model first estimates a point map, the 3D position of every pixel, with the monocular depth model MoGe~\citep{wang2025moge}; from one image the scale is free, and in our sequences the vehicles come out either too close or too short (8--24 times). We replace it, giving it the true field of view and rescaling it to fit the ground plane.
+
+\subsection{Fusing the Point Clouds}
+\label{sec:points}
+This stage works on the 3D Gaussians, used as a point cloud per frame, and gives a mesh and a smooth trajectory per vehicle. It is divided into five main steps.
+(1)~\emph{Front/back swaps.} In some frames the model labels the front of the vehicle as the back, and vice versa, via the estimated heading. So, the axes of each frame are rotated by $0$, $90$, $180$ or $270^\circ$ around the vertical axis, keeping the rotation that best matches a reference built from 24 frames.
+(2)~\emph{One model.} The points of all frames now vote in the same SAM 3D normalised space: the points visible from the camera weigh more (1) and the reconstructed ones (hidden in the reference frame) weigh less (0.15). The voxels with the most votes form the model.
+(3)~\emph{Tracking on the ground.} The model is placed on the ground plane, so only its position and heading are left free to change. To choose them in every frame, different poses are tried, and the one whose silhouette overlaps SAM 3's mask the most is kept. In particular, standing on the ground, the model can no longer trade its distance for its size.
+(4)~\emph{Smoothing.} The positions are smoothed over time with a robust smoother, which penalises the changes of velocity.
+(5)~\emph{Colours.} Each point takes the mean colour of the pixels in the original image it covers.
+
+\subsection{Fusing the Meshes}
+\label{sec:mesh}
+A point cloud has holes and only approximates the silhouette. Moreover, the voted model keeps the average proportions of SAM 3D, which are systematically off, given the memory-less nature of the model. So, this stage repeats the same idea applied to the points, but with the closed meshes.
+(1)~\emph{One surface.} The meshes, placed in the common space, vote as volumes on a grid. Before the vote, each mesh is thickened by a factor of 3, and the result is thinned back, so that thin parts (e.g., the wings of a car) are not lost during this process.
+(2)~\emph{Tracking with the surface.} The tracking on the ground of the point-cloud stage (step 3 in Section~\ref{sec:points}) is repeated, but the silhouette is now the exact filled outline of the surface, instead of the points.
+(3)~\emph{Proportions.} The dimensions are stretched to fit the SAM 3 masks, and the poses are fitted again. This is the final result.
+(4)~\emph{Display.} Only for visualization, as the result has blurry colours, we use the SAM 3D mesh that best fits the masks, drawn with its own colours in the computed poses (Appendix~\ref{app:compare}, Figures~\ref{fig:app-display-model3} and~\ref{fig:app-display-traffic}).
+
+\subsection{Estimating the Camera from the Video}
+\label{sec:unknown-camera}
+When the calibration of the camera is not available, it is estimated from the video itself, which is the most likely case when a well-defined dataset is not available. The empty road is obtained with a pixel analysis of the frames, and MoGe gives the FoV and a point map of it. Then, the ground plane is fitted with RANSAC~\citep{fischler1981ransac}. But MoGe does not give the scale, so the lane markings are detected on the plane and their spacing is set to the standard lane width of 3.5\,m. So, distances and sizes depend on this assumption.
+
+\section{Experiments and Results}
+\label{sec:experiments}
+
+\subsection{Experimental Setup}
+% Dataset, metriche (definite esplicitamente), baseline e protocollo di valutazione.
+%Descrivi i dataset utilizzati, le metriche di valutazione, le baseline di confronto e gli iperparametri principali.
+
+\paragraph{Data}
+No dataset provides a static camera filming running vehicles with a 3D ground truth. So, we recorded three sequences in the open-source driving simulator CARLA~\citep{dosovitskiy2017carla}, which runs on Unreal Engine and gives us the exact truth of every actor in the world. The sequences are recorded in full HD at 30\,fps, processed at 3\,fps, and each one comes with the calibration, pose, masks and box sizes of the vehicles for every frame. The \emph{slalom} shows the latest Formula Student car of \cite{eagletrt}, Kraken ($2.9$\,m long), driving through cones, seen from $6$\,m above (20 frames). In the \emph{Kraken turntable} the same car is turned in place through a full rotation, seen from a $2$\,m tripod (69 frames). The \emph{Model~3 turntable} is the same, with CARLA's stock Tesla Model~3 (76 frames).
+
+\paragraph{Metrics} All metrics are medians over the frames: the \emph{centre} and \emph{rotation} error of the vehicle's 3D box. The \emph{swaps}, frames with a rotation error over $90^\circ$. The \emph{size} error of length, width and height, measured at the true distance. The \emph{reprojection IoU} with the true mask. The \emph{jump}, the error of the displacement between consecutive frames (median and maximum). Finally, the \emph{appearance} of the reconstruction drawn into the empty scene, compared with the real frame on held-out frames with three metrics: the peak signal-to-noise ratio (PSNR, the \emph{realism})~\citep{huynhthu2008psnr}, the structural similarity index (SSIM)~\citep{wang2004ssim}, which compares local structure, and the learned perceptual distance LPIPS~\citep{zhang2018lpips}, which is closer to human judgement.
+
+\paragraph{Baseline} SAM 3 and SAM 3D used frame by frame, either with SAM 3D's own camera (\emph{estimate}) or with our metric point map (\emph{known}). The ground truth is only used for the evaluation.
+
+\paragraph{Hyperparameters} They are the same on all sequences, and they are listed in Appendix~\ref{app:steps}.
+
+\subsection{Main Quantitative Results}
+%Riporta i risultati principali (es. in una tabella come Tabella~\ref{tab:results}).
+
+\begin{table}[t]
+  \caption{Main results on the three simulated sequences, medians over the frames ($\downarrow$: lower is better, $\uparrow$: higher is better). SAM 3D per frame uses the calibrated camera. Jump: largest error of the displacement between consecutive frames. Size: mean error of length, width and height at the true distance. Appearance: reconstruction drawn into the empty scene, on held-out frames. Best per sequence in bold; the detailed table, also with SAM 3D's own camera, is Table~\ref{tab:results-full} (Appendix~\ref{app:steps}).}
+  \label{tab:results}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{llccccccccc}
+    \toprule
+    & & \multicolumn{2}{c}{Position} & \multicolumn{2}{c}{Consistency} & \multicolumn{2}{c}{Shape} & \multicolumn{3}{c}{Appearance} \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8} \cmidrule(lr){9-11}
+    Sequence & Method & Centre (m) $\downarrow$ & Rotation ($^\circ$) $\downarrow$ & Swaps $\downarrow$ & Jump (m) $\downarrow$ & Size (\%) $\downarrow$ & Mask IoU $\uparrow$ & PSNR (dB) $\uparrow$ & SSIM $\uparrow$ & LPIPS $\downarrow$ \\
+    \midrule
+    \multirow{3}{*}{Slalom} & SAM 3D per frame & 0.24 & 12.2 & 2 & 0.41 & 4.2 & 0.65 & 15.9 & 0.59 & 0.38 \\
+     & + point fusion (ours) & \textbf{0.15} & 4.4 & \textbf{0} & \textbf{0.08} & 5.2 & 0.77 & 20.1 & 0.69 & 0.35 \\
+     & + mesh fusion (ours) & 0.16 & \textbf{4.1} & \textbf{0} & 0.13 & \textbf{1.8} & \textbf{0.79} & \textbf{20.3} & \textbf{0.71} & \textbf{0.32} \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Kraken\\turntable}} & SAM 3D per frame & 1.18 & 3.6 & 5 & 0.63 & 4.8 & 0.75 & 13.8 & 0.51 & 0.41 \\
+     & + point fusion (ours) & \textbf{0.05} & 0.8 & \textbf{0} & 0.04 & 5.5 & \textbf{0.88} & 17.4 & 0.62 & 0.34 \\
+     & + mesh fusion (ours) & 0.07 & \textbf{0.7} & \textbf{0} & \textbf{0.02} & \textbf{1.3} & \textbf{0.88} & \textbf{17.7} & \textbf{0.63} & \textbf{0.32} \\
+    \midrule
+    \multirow{3}{*}{\shortstack[l]{Model 3\\turntable}} & SAM 3D per frame & 0.39 & 6.1 & \textbf{0} & 0.31 & \textbf{1.8} & 0.82 & 13.6 & 0.44 & 0.52 \\
+     & + point fusion (ours) & 0.23 & 6.1 & \textbf{0} & 0.13 & 6.9 & 0.93 & 17.0 & 0.52 & 0.48 \\
+     & + mesh fusion (ours) & \textbf{0.07} & \textbf{0.8} & \textbf{0} & \textbf{0.07} & 2.3 & \textbf{0.94} & \textbf{20.0} & \textbf{0.68} & \textbf{0.35} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+Table~\ref{tab:results} compares SAM 3D, used frame by frame with the calibrated camera, with our two fusion stages, point and mesh fusion. The point fusion removes the front/back swaps and most of the jitter, and fixes the position in the frame: on the Kraken turntable the centre goes from 1.18\,m to 5\,cm. The mesh fusion then corrects the size and, on the Model~3, the heading that the points could not fix. The overall appearance improves step by step with all three metrics. Without the calibration, instead, SAM 3D places the vehicles 8--24 times too close (centre error 9--16\,m, Table~\ref{tab:results-full}).
+
+\subsection{Ablation and Qualitative Analysis}
+%Analizza il contributo dei singoli componenti e mostra eventuali esempi qualitativi o casi di errore (\emph{failure cases}).
+
+\begin{table}[t]
+  \caption{\texttt{pipeline\_points} step by step (Section~\ref{sec:points}), on the \emph{known}-camera runs. Jump: largest error of the displacement between consecutive frames. Steps 2b and 3b are the alternative with the medoid frame instead of the voxel vote; the final method continues from 3a. Best value per column in bold.}
+  \label{tab:points}
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{lcccccccccccc}
+    \toprule
+    & \multicolumn{4}{c}{Slalom} & \multicolumn{4}{c}{Kraken turntable} & \multicolumn{4}{c}{Model 3 turntable} \\
+    \cmidrule(lr){2-5} \cmidrule(lr){6-9} \cmidrule(lr){10-13}
+    Step & Centre & Rot. & Jump & Real. & Centre & Rot. & Jump & Real. & Centre & Rot. & Jump & Real. \\
+    & (m) & ($^\circ$) & (m) & (dB) & (m) & ($^\circ$) & (m) & (dB) & (m) & ($^\circ$) & (m) & (dB) \\
+    \midrule
+    0\;\; SAM 3D per frame (known) & 0.24 & 12.2 & 0.41 & 15.9 & 1.18 & 3.6 & 0.64 & 13.8 & 0.39 & 6.1 & 0.31 & 13.6 \\
+    1\;\; front/back swaps corrected & 0.24 & 11.1 & 0.41 & 15.9 & 1.18 & 3.5 & 0.64 & 13.8 & 0.39 & 6.1 & 0.31 & 13.6 \\
+    2a one model: voxel vote & 0.28 & 11.1 & 0.38 & 15.4 & 1.19 & 3.5 & 0.63 & 13.5 & 0.38 & 6.1 & 0.31 & 13.9 \\
+    2b one model: medoid frame & 0.24 & 11.1 & 0.38 & 15.0 & 1.18 & 3.5 & 0.63 & 13.8 & 0.38 & 6.1 & 0.31 & 13.3 \\
+    3a vote + tracking on the ground & \textbf{0.15} & \textbf{4.4} & 0.13 & 16.1 & \textbf{0.05} & \textbf{0.8} & 0.12 & 14.6 & \textbf{0.22} & 6.1 & 0.36 & 14.7 \\
+    3b medoid + tracking on the ground & 0.27 & 6.1 & 0.14 & 15.4 & 0.08 & 1.9 & 0.27 & 14.8 & 0.23 & 7.6 & 0.42 & 13.8 \\
+    4\;\; + smoothed positions & \textbf{0.15} & \textbf{4.4} & \textbf{0.08} & 16.0 & \textbf{0.05} & \textbf{0.8} & \textbf{0.04} & 14.6 & 0.23 & 6.1 & \textbf{0.13} & 14.6 \\
+    5\;\; + colours from the video & \textbf{0.15} & \textbf{4.4} & \textbf{0.08} & \textbf{20.1} & \textbf{0.05} & \textbf{0.8} & \textbf{0.04} & \textbf{17.4} & 0.23 & 6.1 & \textbf{0.13} & \textbf{17.0} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{table}[t]
+  \caption{\texttt{pipeline\_mesh} step by step (Section~\ref{sec:mesh}). 0a is the final result of \texttt{pipeline\_points} (Table~\ref{tab:points}, step 5), 0b SAM 3D's own meshes frame by frame. Size: mean absolute error of length, width and height at the true distance. Step 4 is the version shown in the figures; step 3 is the final result. Best value per column in bold.}
+  \label{tab:mesh}
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{lcccccccccccc}
+    \toprule
+    & \multicolumn{4}{c}{Slalom} & \multicolumn{4}{c}{Kraken turntable} & \multicolumn{4}{c}{Model 3 turntable} \\
+    \cmidrule(lr){2-5} \cmidrule(lr){6-9} \cmidrule(lr){10-13}
+    Step & Centre & Rot. & Size & Real. & Centre & Rot. & Size & Real. & Centre & Rot. & Size & Real. \\
+    & (m) & ($^\circ$) & (\%) & (dB) & (m) & ($^\circ$) & (\%) & (dB) & (m) & ($^\circ$) & (\%) & (dB) \\
+    \midrule
+    0a points (\texttt{pipeline\_points}) & 0.15 & 4.4 & 5.2 & 20.1 & \textbf{0.05} & 0.8 & 5.5 & 17.4 & 0.23 & 6.1 & 6.9 & 17.0 \\
+    0b SAM 3D meshes per frame & 0.23 & 12.2 & 3.5 & 17.2 & 1.18 & 3.6 & 7.3 & 14.9 & 0.37 & 6.1 & 5.4 & 15.1 \\
+    1a volume vote of the meshes & 0.22 & 4.4 & 17.0 & 19.5 & 0.25 & 0.8 & 16.0 & 15.7 & 0.24 & 6.1 & 5.1 & 18.8 \\
+    1b tolerant vote (thicken / thin) & \textbf{0.14} & 4.4 & 2.3 & 20.0 & 0.07 & 0.8 & 3.9 & 17.6 & 0.23 & 6.1 & 7.4 & 18.5 \\
+    2\;\; tracked with the surface outline & 0.15 & 4.6 & 3.0 & 20.1 & 0.13 & 1.5 & 2.6 & 17.5 & 0.17 & 4.3 & 5.4 & 18.7 \\
+    3\;\; + proportions from the masks & 0.15 & \textbf{4.1} & \textbf{1.8} & \textbf{20.3} & 0.07 & \textbf{0.7} & \textbf{1.3} & \textbf{17.7} & \textbf{0.07} & \textbf{0.8} & \textbf{2.3} & \textbf{20.0} \\
+    4\;\; one SAM 3D mesh, own colours & 0.15 & \textbf{4.1} & 4.8 & 15.7 & 0.06 & \textbf{0.7} & 4.4 & 15.1 & 0.08 & \textbf{0.8} & 3.0 & 15.6 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[b]{0.43\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/points_vs_surface.jpg}
+    \caption{From top: real frame, points, fused surface, one SAM 3D mesh (Model 3, Kraken turntable, slalom). Green: true box; orange: predicted.}
+    \label{fig:points-vs-surface}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.54\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/twin_simulated.jpg}\\[2pt]
+    \IfFileExists{figures/twin_traffic.jpg}{\includegraphics[width=\linewidth]{figures/twin_traffic.jpg}}{\fbox{\parbox{0.95\linewidth}{\centering\vspace{6mm}figure pending: figures/twin\_traffic.jpg\vspace{6mm}}}}
+    \caption{Digital twins. Top: real frames over the reconstruction (one SAM 3D mesh per vehicle on the tracked poses) drawn into the empty scene. Bottom: real traffic video with an estimated camera, real frame and twin.}
+    \label{fig:twin}
+  \end{minipage}
+\end{figure}
+
+\paragraph{Ablation} Tables~\ref{tab:points} and~\ref{tab:mesh} evaluate each step (details in Appendix~\ref{app:steps}). The step that fixes the position the most is tracking on the ground. Moreover, voting on the meshes is better than keeping the single most representative one. Also, thickening and then thinning the meshes keeps the thin parts, and fitting the proportions to the masks is what fixes the Model~3.
+
+\paragraph{Failure cases} With points only, the heading of the Model~3 drifts (up to ${\sim}50^\circ$) and the vehicles come out 5--8\% too short. A plain mesh vote deletes the wings and the roll bar of the Kraken.
+
+\paragraph{Qualitative results} Figure~\ref{fig:points-vs-surface} shows the holes of the point model compared to the closed surface, and Figure~\ref{fig:twin} and Appendix~\ref{app:qualitative} show the vehicles on the road at the right place, heading and size. On 5\,s of a real traffic video, four vehicles are reconstructed with plausible sizes, which supports the lane-width assumption; but, without ground truth, this can only be judged visually.
+
+\paragraph{Novel view} To look at the twin from a viewpoint the pipeline never saw, we built a city intersection in Blender~\citep{blender} with three cars from Objaverse~\citep{deitke2023objaverse}, filmed it from 11\,m above the road, ran the pipeline on that video only, and put the reconstructed cars back into the scene in place of the real ones, where a second camera at street level films them (Appendix~\ref{app:blender}). The cars come within 8--11\,cm of their true positions, but their shapes lean by 6--16$^\circ$: from above, a lean barely changes the outline that the tracking fits, while the street-level camera shows it at once. So, setting each shape level on its four tyre contacts removes the lean (below 1.5$^\circ$), at the cost of a few centimetres in position.
+
+\section{Discussion and Conclusion}
+\label{sec:conclusion}
+% Riassunto dei risultati chiave, limitazioni, impatto (broader impact) e possibili sviluppi futuri concreti.
+%Interpreta i risultati ottenuti al di là dei numeri grezzi, riconosci i limiti dell'approccio e indica i prossimi passi concreti.
+This work shows that two foundation models, one that segments videos and one that reconstructs 3D objects from an image, can be combined, without training, into a pipeline that reconstructs the vehicles in a video coherently over time. In particular, a fixed camera for SAM 3D and the fusion stages of its per-frame outputs into one object bring the vehicles within 7--16\,cm, $0.7$--$4.1^\circ$ and 3\% of their true size, moving smoothly. Moreover, an approximate calibration from the video itself extends this result to real footage.
+
+\paragraph{Limitations}
+The need for two foundation models is a limitation in itself, because a single monolithic model that did this directly in one pass would be better. The pipeline is designed for rigid objects, so it cannot handle deformable ones (e.g., pedestrians, animals, players).
+
+\paragraph{Broader impact}
+Reconstructing traffic from static cameras could feed driving simulators without ad-hoc sensors, by adapting the current technologies in the automotive industry. 
+
+\paragraph{Future work}
+Adding a memory of the past frames, as SAM 2~\citep{ravi2025sam2} did on top of SAM~\citep{kirillov2023segment}, would surely improve the results of the whole pipeline by a large margin, both in quality and in efficiency. Moreover, the pipeline could exploit more of the 3D information that it is given, either by using the different views of the car or by rasterizing the Gaussian splats that SAM 3D already gives.
+
+% -----------------------------------------------------------
+% BIBLIOGRAFIA (può sforare a pagina 7)
+% -----------------------------------------------------------
+\clearpage
+\thispagestyle{empty}          % references on their own page, without page number
+\bibliographystyle{plainnat}
+\bibliography{references} % Ricordati di creare un file references.bib su Overleaf
+
+% -----------------------------------------------------------
+% APPENDIX
+% -----------------------------------------------------------
+\clearpage
+\appendix
+% Appendices numbered with Roman numerals and titled "Appendix I", "Appendix II", ...
+\renewcommand{\thesection}{\Roman{section}}
+\makeatletter
+\def\appx@pre@section{Appendix~}\def\appx@post@section{:}   % only sections get "Appendix ...:"
+\renewcommand{\@seccntformat}[1]{\csname appx@pre@#1\endcsname\csname the#1\endcsname\csname appx@post@#1\endcsname\quad}
+\makeatother
+
+\section{Step-by-step results}
+\label{app:steps}
+
+In this appendix the step-by-step results of Tables~\ref{tab:points} and~\ref{tab:mesh} (Section~\ref{sec:experiments}) are discussed in detail.
+\paragraph{Hyperparameters} The same values are used on all sequences: SAM 3 prompt \texttt{"car"} at full resolution; usable frames with masks ${\geq}0.5\%$ of the image; SAM 3D with seed 42 and up to 20\,000 points per frame; 24 frames to choose the axes and fit the scale; tracking at $1/4$ resolution; a smoothing period of 21 video frames; the mesh vote on 128 cells per length, with thickening 3 and thinning 2 cells; the proportions searched in $\pm 6\%$ steps (two rounds).
+
+\begin{table}[ht]
+  \caption{Detailed results (medians over frames), including SAM 3D with its own camera estimate (\emph{estimate}). SAM 3D per frame with its own camera estimate or the calibrated one (\emph{known}), then our two fusion stages on the \emph{known} runs. Size: error of length / width / height at the true distance. Jump: median / maximum error of the displacement between consecutive frames. PSNR (dB), SSIM, LPIPS: appearance on held-out frames. Best per sequence in bold.}
+  \label{tab:results-full}
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{llccccccc}
+    \toprule
+    Sequence & Method & Centre (m) $\downarrow$ & Rot.\ ($^\circ$) $\downarrow$ & Swaps $\downarrow$ & Size L / W / H (\%) & Reproj.\ IoU $\uparrow$ & Jump (m) $\downarrow$ & PSNR $\uparrow$ / SSIM $\uparrow$ / LPIPS $\downarrow$ \\
+    \midrule
+    \multirow{4}{*}{Slalom}
+      & SAM 3D, estimate & 10.41 & 12.3 & 2 & $+1$ / $+7$ / $-7$ & 0.60 & 1.22 / 1.84 & 13.9 / 0.42 / 0.47 \\
+      & SAM 3D, known    & 0.24  & 12.2 & 2 & $-1$ / $+6$ / $-6$ & 0.65 & 0.13 / 0.41 & 15.9 / 0.59 / 0.38 \\
+      & + points          & \textbf{0.15} & 4.4 & \textbf{0} & $-5$ / $+3$ / $-8$ & 0.77 & 0.04 / \textbf{0.08} & 20.1 / 0.69 / 0.35 \\
+      & + mesh            & 0.16 & \textbf{4.1} & \textbf{0} & $-3$ / $-2$ / $+1$ & \textbf{0.79} & \textbf{0.04} / 0.13 & \textbf{20.3} / \textbf{0.71} / \textbf{0.32} \\
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{Kraken\\turntable}}
+      & SAM 3D, estimate & 9.22 & 3.6 & 5 & $+46$ / $+60$ / $+47$ & 0.36 & 0.01 / 0.07 & 10.2 / 0.28 / 0.63 \\
+      & SAM 3D, known    & 1.18 & 3.6 & 5 & $0$ / $+10$ / $+4$ & 0.75 & 0.11 / 0.63 & 13.8 / 0.51 / 0.41 \\
+      & + points          & \textbf{0.05} & 0.84 & \textbf{0} & $-6$ / $+4$ / $-7$ & \textbf{0.88} & 0.01 / 0.04 & 17.4 / 0.62 / 0.34 \\
+      & + mesh            & 0.07 & \textbf{0.69} & \textbf{0} & $+1$ / $-3$ / $0$ & \textbf{0.88} & \textbf{0.005} / \textbf{0.02} & \textbf{17.7} / \textbf{0.63} / \textbf{0.32} \\
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{Model 3\\turntable}}
+      & SAM 3D, estimate & 15.85 & 5.7 & 1 & $+68$ / $+66$ / $+66$ & 0.27 & 0.005 / 0.03 & 9.0 / 0.24 / 0.68 \\
+      & SAM 3D, known    & 0.39 & 6.1 & \textbf{0} & $-2$ / $0$ / $+3$ & 0.82 & 0.08 / 0.31 & 13.6 / 0.44 / 0.52 \\
+      & + points          & 0.23 & 6.1 & \textbf{0} & $-8$ / $+7$ / $-5$ & 0.93 & 0.03 / 0.13 & 17.0 / 0.52 / 0.48 \\
+      & + mesh            & \textbf{0.07} & \textbf{0.84} & \textbf{0} & $-2$ / $-2$ / $-2$ & \textbf{0.94} & \textbf{0.02} / \textbf{0.07} & \textbf{20.0} / \textbf{0.68} / \textbf{0.35} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\subsection{Point-cloud fusion}
+
+
+
+Table~\ref{tab:points} follows the first fusion stage one step at a time.
+\emph{Step 1} finds every front/back swap (2 frames on the slalom, 5 on the Kraken turntable, none on the Model~3) and slightly lowers the rotation error (from $12.2^\circ$ to $11.1^\circ$ on the slalom), while the geometry in the camera does not change.
+\emph{Step 2} gives one model per vehicle, so its size no longer changes over time (the coefficient of variation of the length goes from 5--7\% to 0\%). But position and rotation barely move, because the poses are still SAM 3D's: the Kraken turntable is still 1.19\,m too far.
+\emph{Step 3}, the tracking of the model on the ground plane with the SAM 3 masks, is the step that fixes the position. The centre error drops from 1.19\,m to 0.05\,m on the Kraken turntable and from 0.28\,m to 0.15\,m on the slalom, the rotation error from $3.5^\circ$ to $0.8^\circ$ and from $11.1^\circ$ to $4.4^\circ$, and the reprojection IoU rises from 0.65--0.82 to 0.77--0.93. Moreover, the voxel vote works better than the medoid frame on every sequence (centre 0.15\,m vs 0.27\,m on the slalom), because the medoid keeps the proportions SAM 3D guessed from one view, which the tracker can only absorb by moving or turning the vehicle.
+\emph{Step 4} reduces the jumps between frames: the largest one goes from 0.13\,m to 0.08\,m, from 0.12\,m to 0.04\,m and from 0.36\,m to 0.13\,m.
+\emph{Step 5} colours the model from the video and gains 2.3--4.1\,dB of realism, on frames whose pixels were never used.
+Two problems remain, and they motivate the second stage: the size is 5--8\% too short and too low on all sequences, and on the Model~3 the heading drifts in two stretches of the video (up to about $50^\circ$), so its rotation error stays at $6.1^\circ$. It has to be noted that the steps of this stage were designed on the Kraken.
+
+\subsection{Mesh fusion}
+
+
+
+Table~\ref{tab:mesh} follows the second stage.
+\emph{Step 1}: a plain volume vote (1a) gives a closed surface without holes and, on the Model~3, the best surface so far (realism 18.8\,dB, +1.8\,dB over the points). But on the Kraken it loses the thin parts, which are placed slightly differently in every frame: the rear wing and the roll bar disappear, so the height comes out 34--38\% too low. Thickening the mesh of every frame before the vote (1b) keeps them (height within 5\%), at the price of a slightly swollen Model~3 (width +10\%).
+\emph{Step 2}: tracking with the exact outline of the surface improves the Model~3 (rotation from $6.1^\circ$ to $4.3^\circ$) and the jitter on the slalom, but worsens the Kraken turntable (centre from 0.07\,m to 0.13\,m). In fact, the surface keeps SAM 3D's average proportions, which are consistently wrong (4--10\% too short), and with a single scale the tracker matches the outline by moving and turning the vehicle instead.
+\emph{Step 3} fits length, width and height to the masks (factors between 0.96 and 1.10, with the length changing the most) and removes this compensation. On the Model~3 the centre error drops from 0.23\,m to 0.07\,m and the rotation error from $6.1^\circ$ to $0.8^\circ$, the heading no longer drifts, and the sizes of all three vehicles are within 3\% of the truth, against 5--8\% with points. On the Kraken, instead, the result stays within 2\,cm and $0.3^\circ$ of \texttt{pipeline\_points}.
+\emph{Step 4}, a single SAM 3D mesh with its own colours on the poses of step 3, looks the most like a vehicle, as it has sharper details than the voted surface. But it keeps the proportions of one frame (up to 9\% off in height) and colours without the lighting of the scene, which costs 2.6--4.7\,dB of realism. But its LPIPS (0.328, 0.337 and 0.370 on the slalom, Kraken turntable and Model~3) is better than that of the points (0.351, 0.341 and 0.484) and close to that of the fused surface (0.325, 0.317 and 0.351), so a perceptual metric judges it closer to the real vehicle than the PSNR does. Other rules to choose this mesh were also tested (the mesh most similar to the others, the closest to the fused surface, the best colour match with the video, and combinations), judged on held-out frames with PSNR, SSIM and LPIPS. The three metrics disagree, no rule wins on all sequences, and visually the outline-based choice remained the most convincing.
+
+\clearpage
+\section{Digital twin frames}
+\label{app:qualitative}
+
+This appendix shows more frames of the rendered videos. In Figures~\ref{fig:app-model3}--\ref{fig:app-traffic}, each column is one moment of the sequence, evenly spaced over the clip, with the real frame on top and the digital twin below. The twin is the reconstruction of \texttt{pipeline\_mesh}, one SAM 3D mesh per vehicle on the tracked poses, drawn with the same camera into the scene without the vehicles. The pipeline reconstructs one frame in ten (one in two on the real video), so in between the pose is interpolated from the two nearest reconstructed frames.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_twin_lap_04_model3_turntable.jpg}
+  \caption{Model 3 turntable, video frames 0, 150, 300, 450, 600 and 750 (one full turn). Top: real; bottom: digital twin.}
+  \label{fig:app-model3}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_twin_lap_03_turntable.jpg}
+  \caption{Kraken turntable, video frames 0, 142, 284, 426, 568 and 710. Top: real; bottom: digital twin.}
+  \label{fig:app-kraken}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_twin_lap_01_slalom.jpg}
+  \caption{Kraken slalom, video frames 2089, 2129, 2169, 2209, 2249 and 2289 (the car drives through the cones; the crop follows it). Top: real; bottom: digital twin.}
+  \label{fig:app-slalom}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \IfFileExists{figures/appendix_twin_input_video.jpg}{\includegraphics[width=\linewidth]{figures/appendix_twin_input_video.jpg}}{\fbox{\parbox{0.9\linewidth}{\centering\vspace{8mm}figure pending: figures/appendix\_twin\_input\_video.jpg\vspace{8mm}}}}
+  \caption{Real traffic video with an estimated camera, four moments of the 5\,s clip. Top: real; bottom: digital twin of the four tracked vehicles, drawn into the empty road (the median of the frames). Vehicles appear in the twin only while they are tracked and reconstructed.}
+  \label{fig:app-traffic}
+\end{figure}
+
+\clearpage
+\section{Points, fused surface and single SAM 3D mesh}
+\label{app:compare}
+
+Figures~\ref{fig:app-display-model3} and~\ref{fig:app-display-traffic} show why the version used for display (step 4 of Section~\ref{sec:mesh}) is not the fused surface of step 3. The fused surface is the vote of all frames, so its shape and proportions are the most accurate, but its details are smoothed and its colours, averaged from the video, are blurred: the wheels, the lights and the plate of the Model~3 are hardly visible. A single SAM 3D mesh, placed on the same poses, keeps these details and SAM 3D's own colours, so it looks much more like the real vehicle. This is a visual choice: on the held-out frames the fused surface still scores slightly better on all three appearance metrics (LPIPS 0.32--0.35 against 0.33--0.37).
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_display_model3.jpg}
+  \caption{Model 3 turntable, three moments. Rows, from top: real frame; \texttt{pipeline\_mesh} step 3 (fused surface, colours from the video); step 4 (one SAM 3D mesh with its own colours, on the same poses).}
+  \label{fig:app-display-model3}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.48\linewidth]{figures/appendix_display_traffic.jpg}
+  \caption{Real traffic video, the same moment in the three rows of Figure~\ref{fig:app-display-model3}: real frame, fused surfaces (step 3), single SAM 3D meshes (step 4).}
+  \label{fig:app-display-traffic}
+\end{figure}
+
+
+Figures~\ref{fig:app-cmp-model3}--\ref{fig:app-cmp-slalom} then compare the three outputs of the pipeline on the same frames: the points of \texttt{pipeline\_points}, the fused surface of \texttt{pipeline\_mesh} (step 3) and the single SAM 3D mesh (step 4), with the true 3D box in green and the predicted one in orange. Each panel shows the real frame, the reconstruction drawn into the scene, and a side view from a virtual camera that follows the vehicle. In particular, the side view makes visible the errors along the line of sight of the real camera.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_compare_lap_04_model3_turntable.jpg}
+  \caption{Model 3 turntable, two frames. In each panel, from top to bottom: \texttt{pipeline\_points}, \texttt{pipeline\_mesh} step 3 (fused surface), step 4 (one SAM 3D mesh); from left to right: real frame, reconstruction in the scene, side view. Green: true box; orange: predicted.}
+  \label{fig:app-cmp-model3}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_compare_lap_03_turntable.jpg}
+  \caption{Kraken turntable, two frames; same layout as Figure~\ref{fig:app-cmp-model3}.}
+  \label{fig:app-cmp-kraken}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/appendix_compare_lap_01_slalom.jpg}
+  \caption{Kraken slalom, two frames; same layout as Figure~\ref{fig:app-cmp-model3}.}
+  \label{fig:app-cmp-slalom}
+\end{figure}
+
+
+\clearpage
+\section{Novel-view test in Blender}
+\label{app:blender}
+
+\paragraph{Scene} The scene is a four-way intersection, built by a script in Blender~\citep{blender}, with two-lane roads, raised sidewalks, crosswalks, street lamps and buildings, and CC0 textures and sky from Poly Haven~\citep{polyhaven}. The three cars are CC-BY models from Objaverse~\citep{deitke2023objaverse}, scaled to their real length: ``Toyota Pickup truck'' by alban (a photo scan, 4.70\,m), ``2001 Crown Victoria Police Interceptor Game Prop'' by haoliu95 (5.39\,m) and ``Smart ForTwo w451 Low poly model'' by DanielZhabotinsky (2.69\,m). In 8\,s at 30\,fps, the pickup drives straight through, the police car turns left and the Smart crosses afterwards. Two cameras film the same animation in full HD: camera A, 11\,m above a corner, is the input video; camera B, 3\,m high on the opposite side, is the novel view. The ground truth (calibration, poses, boxes and masks of every car in every frame) comes from the scene itself.
+
+\paragraph{Protocol} The pipeline is the same as on CARLA and runs on camera A only: SAM 3 at 15\,fps, SAM 3D with the known camera on every 4th frame where a car is fully visible (15, 22 and 22 frames), then the point and mesh fusion. The reconstructed cars are put back into the scene at their tracked poses, in place of the real ones, and rendered from both cameras. The benchmark handles one vehicle per sequence, so Table~\ref{tab:blender} is computed by a separate script, with the same definitions where possible: the centre of the 1--99\% box on the ground, the heading of the main horizontal axis (regardless of which end is the front), and the length of the 1--99\% box.
+
+\paragraph{Results} The fusion halves the position error of SAM 3D, as on CARLA, but the heading gets worse (up to $7.6^\circ$ on the pickup) and the pickup comes out about 1\,m too short. Moreover, the fused shapes lean by 6--16$^\circ$ inside their own axes, while their poses are exactly upright: the lean comes from SAM 3D's object axes, since every frame sees the car from the same height, and the outline fitted from camera A barely depends on it. So, it is invisible from camera A and obvious from camera B (Figure~\ref{fig:app-blender-level}). Setting each shape level on its tyre contacts (a small rotation about the centre of its box, so that the plane through the lowest point of each quarter of its footprint is horizontal) removes the lean, at the cost of 1--5\,cm in position. Here, it is applied when the cars are put back into the scene; in \texttt{pipeline\_mesh} it is an option (\texttt{LEVEL}), switched off until it has been checked on the CARLA sequences. Finally, a car exists in the twin only between its first and its last fully visible frames in camera A, so it appears late and disappears early.
+
+\begin{table}[ht]
+  \caption{Blender intersection, per car (police car / Smart / pickup; true length 5.39 / 2.69 / 4.70\,m), medians over the reconstructed frames. \emph{Lean}: slope of the underside of the shape. The last row is step 4 set level on its wheels.}
+  \label{tab:blender}
+  \centering
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    Method & Centre (m) & Heading ($^\circ$) & Length (m) & Lean ($^\circ$) \\
+    \midrule
+    SAM 3D per frame (known)   & 0.22 / 0.15 / 0.14 & 1.4 / 2.6 / 1.2  & 5.33 / 3.03 / 4.15 & -- \\
+    + point fusion            & 0.15 / 0.07 / 0.10 & 3.5 / 7.0 / 10.9 & 4.76 / 2.51 / 3.63 & -- \\
+    + mesh fusion, step 3     & 0.08 / 0.09 / 0.08 & 2.4 / 5.5 / 6.6  & 5.26 / 2.48 / 3.72 & 14.8 / 11.1 / 6.6 \\
+    + mesh fusion, step 4     & 0.09 / 0.10 / 0.11 & 2.1 / 4.2 / 7.6  & 5.05 / 2.51 / 3.76 & 16.1 / 9.9 / 6.5 \\
+    step 4, levelled          & 0.13 / 0.15 / 0.11 & --               & --                 & 0.8 / 0.9 / 1.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/blender_twin.jpg}
+  \caption{Blender intersection, frame 110: real cars (left) and digital twin, step 4 levelled (right), from the input camera A (top) and from the novel camera B (bottom).}
+  \label{fig:app-blender-twin}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/blender_level_camB.jpg}
+  \caption{Novel camera B, frames 110 and 165: real cars, twin of step 4 as the pipeline gives it (the police car and the Smart lean), and the same twin set level on its wheels.}
+  \label{fig:app-blender-level}
+\end{figure}
+
+\clearpage
+\section{AI use declaration}
+\label{app:ai}
+
+We used Claude (Anthropic), through the Claude Code agent, as a programming and writing assistant. It
+(i) recorded the CARLA sequences and wrote their ground-truth export from the existing scripts, and ran the benchmark on them;
+(ii) wrote the camera estimation from video (Section~\ref{sec:unknown-camera}), the digital-twin video renderer and the scripts producing the figures;
+(iii) ran an exploratory experiment on choosing the displayed SAM 3D mesh, reported in the repository; and
+(iv) built the Blender intersection, rendered it, ran the pipeline on it and wrote its evaluation and the levelling on the wheels (Appendix~\ref{app:blender}).
+All numbers come from our code and runs; we checked the methods and the results, and take full responsibility for them.
+
+\end{document}

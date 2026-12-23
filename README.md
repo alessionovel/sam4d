@@ -75,6 +75,7 @@ camera B, which the pipeline never saw (right: real cars, then the twin). Detail
 ├── pipeline.py            # Code shared by the pipeline notebooks (inputs, ground tracker, smoothing, colours, saving, scoring)
 ├── sam-3d-objects/        # git submodule: Meta's SAM 3D Objects code, pinned (see below)
 ├── blender/               # Novel-view test: a Blender intersection, the twin put back into it (blender/README.md)
+├── report/                # Course report (NeurIPS template): sources, figures and the compiled PDF (report/neurips_2026.pdf)
 ├── docs/
 │   ├── SETUP.md           # Environment setup (sam3, sam3d, benchmark)
 │   ├── RELEASING.md       # How submodule updates and data releases are managed
